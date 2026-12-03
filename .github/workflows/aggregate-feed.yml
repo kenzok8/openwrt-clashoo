@@ -19,7 +19,7 @@ on:
         description: 'Unique id from the daede promote gate (echoed in run-name)'
         type: string
       trigger_project:
-        description: 'Project that triggered this run (honk, daede, clashoo, tower, jell); shown in run-name'
+        description: 'Project that triggered this run (honk, honkloom, daede, clashoo, tower, jell); shown in run-name'
         type: string
       full_rebuild:
         description: 'Force a full rebuild (ignore incremental plan; use for index-equivalence checks)'
@@ -100,7 +100,8 @@ jobs:
                 if (p == "jell") return 2
                 if (p == "tower") return 3
                 if (p == "honk") return 4
-                if (p == "daed") return 5
+                if (p == "honkloom") return 5
+                if (p == "daed") return 6
                 return 0
               }
               {
@@ -145,7 +146,7 @@ jobs:
 
           # Current source listing (also the no-change guard input).
           {
-            for p in clashoo daed jell tower honk; do
+            for p in clashoo daed jell tower honk honkloom; do
               rclone ls "r2:${R2_BUCKET}/openwrt-feed/${p}/" 2>/dev/null | awk -v p="$p" '$2 != "release-manifest.json" {print p"/"$2, $1}' || true
             done
           } | sort > /tmp/cur-fingerprint.txt
@@ -196,7 +197,7 @@ jobs:
             fi
           fi
 
-          mkdir -p aggregate/clashoo aggregate/daed aggregate/jell aggregate/tower aggregate/honk merged
+          mkdir -p aggregate/clashoo aggregate/daed aggregate/jell aggregate/tower aggregate/honk aggregate/honkloom merged
           RCLONE_FLAGS=(--fast-list --transfers 32 --checkers 32 --stats 30s --stats-one-line --stats-log-level NOTICE)
 
           if [ "$MODE" = "full" ]; then
@@ -206,6 +207,7 @@ jobs:
             rclone copy "r2:${R2_BUCKET}/openwrt-feed/jell/" aggregate/jell/ "${RCLONE_FLAGS[@]}" || true
             rclone copy "r2:${R2_BUCKET}/openwrt-feed/tower/" aggregate/tower/ "${RCLONE_FLAGS[@]}" || true
             rclone copy "r2:${R2_BUCKET}/openwrt-feed/honk/" aggregate/honk/ "${RCLONE_FLAGS[@]}" || true
+            rclone copy "r2:${R2_BUCKET}/openwrt-feed/honkloom/" aggregate/honkloom/ "${RCLONE_FLAGS[@]}" || true
 
             # jell 也打 honk / luci-app-honk，但那份是按标准源编的，24.10（内核 6.6）上起不来。
             # honk 通道一旦给了同 SDK/架构的包，jell 的同名包就不参与合并——判据是通道，
@@ -271,7 +273,7 @@ jobs:
 
             # Copy daed last so its verified candidate wins an exact filename
             # collision with jell (notably luci-app-daede).
-            for project in clashoo jell tower honk daed; do
+            for project in clashoo jell tower honk honkloom daed; do
               [ -d "aggregate/${project}" ] || continue
               find "aggregate/${project}" -mindepth 2 -maxdepth 2 -type d | while read -r dir; do
                 sdk=$(basename "$(dirname "$dir")")
@@ -428,7 +430,7 @@ jobs:
             # Download only the changed files, per project, via --files-from.
             # (The runner starts empty, so a plain copy would re-download
             # all 21 GiB; --files-from restricts it to the diff.)
-            for project in clashoo daed jell tower honk; do
+            for project in clashoo daed jell tower honk honkloom; do
               awk -v p="$project" '$1==p {print $2}' /tmp/download-list.txt > "/tmp/files-from-${project}.txt"
               if [ -s "/tmp/files-from-${project}.txt" ]; then
                 echo "downloading $(wc -l < "/tmp/files-from-${project}.txt") files from $project"
@@ -501,7 +503,7 @@ jobs:
               mkdir -p "$target"
               # Move changed real files (all projects; daed last wins a collision,
               # same order as the full path).
-              for project in clashoo jell tower honk daed; do
+              for project in clashoo jell tower honk honkloom daed; do
                 src="aggregate/${project}/${sdk}/${arch}"
                 [ -d "$src" ] || continue
                 # 同 full 路径：honk 通道有同架构的包时，丢掉 jell 的重份。
