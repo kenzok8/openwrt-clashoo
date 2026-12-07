@@ -785,8 +785,8 @@ jobs:
               [ -d "$subdir" ] || continue
               (
                 cd "$subdir" || exit 1
-                apk_n=$(ls ./*.apk 2>/dev/null | wc -l)
-                ipk_n=$(ls ./*.ipk 2>/dev/null | wc -l)
+                apk_n=$(find . -maxdepth 1 -type f -name '*.apk' | wc -l)
+                ipk_n=$(find . -maxdepth 1 -type f -name '*.ipk' | wc -l)
                 if [ "$apk_n" -gt 0 ]; then
                   rm -f packages.adb APKINDEX*
                   "$SDK_DIR/staging_dir/host/bin/apk" mkndx -v --allow-untrusted \
