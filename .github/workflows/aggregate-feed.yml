@@ -193,6 +193,7 @@ jobs:
           # needs the manifest verification below to run.
           if [ "$MODE" = "incremental" ] && [ -z "$EXPECTED_DAEDE_SHA" ] && [ -z "$EXPECTED_DAEDE_RUN" ]; then
             if cmp -s /tmp/prev-fingerprint.txt /tmp/cur-fingerprint.txt; then
+              rclone copyto scripts/feed-setup.sh "r2:${R2_BUCKET}/openwrt-feed/openwrt-feed-setup.sh" --checksum || true
               echo "No feed changes since last aggregate, skipping."
               echo "changed=false" >> "$GITHUB_OUTPUT"
               exit 0

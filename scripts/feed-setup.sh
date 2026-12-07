@@ -3,6 +3,24 @@ set -eu
 
 BASE_URL=https://down.dllkids.xyz/openwrt-feed
 
+# 可选子源参数：不传参数则配置全量聚合源；传 honk / honkloom（可多选）则只挂对应独立子源。
+FEEDS=""
+for arg in "$@"; do
+  case "$arg" in
+    honk|honkloom)
+      FEEDS="${FEEDS:+$FEEDS }$arg"
+      ;;
+    all|main)
+      FEEDS="all"
+      ;;
+    *)
+      echo "[ERROR] Unknown feed '$arg' (supported: honk, honkloom, all)" >&2
+      exit 1
+      ;;
+  esac
+done
+[ -n "$FEEDS" ] || FEEDS="all"
+
 # 先确定包管理器 —— SDK 版本直接看 PM，不再读 DISTRIB_RELEASE。
 # 自定义固件（如 kenzok 的 v2026.MM.DD 命名）DISTRIB_RELEASE 跟上游 SDK 完全脱钩，
 # 解析字符串容易翻车；apk-tools v3 等于 25.12，opkg 等于 24.10，这条对应关系稳定。
@@ -60,8 +78,7 @@ clean_dllkids_lines() {
   mv "$tmpf" "$file"
 }
 
-upsert_line() {
-  line="$1"
+upsert_lines() {
   mkdir -p "$(dirname "$FEEDS_FILE")"
   touch "$FEEDS_FILE"
   if [ "$PM" = "apk" ]; then
@@ -73,7 +90,9 @@ upsert_line() {
   else
     clean_dllkids_lines "$FEEDS_FILE"
   fi
-  printf '%s\n' "$line" >> "$FEEDS_FILE"
+  for line in "$@"; do
+    printf '%s\n' "$line" >> "$FEEDS_FILE"
+  done
 }
 
 ARCH=""
@@ -109,46 +128,73 @@ candidate_arches() {
 }
 
 select_feed_arch() {
-  requested_arch="$1"
+  feed_sdk_url="$1"
+  requested_arch="$2"
   seen=" "
   for candidate in $(candidate_arches "$requested_arch"); do
     case "$seen" in
       *" $candidate "*) continue ;;
     esac
     seen="${seen}${candidate} "
-    candidate_url="$SDK_URL/$candidate"
+    candidate_url="$feed_sdk_url/$candidate"
     if feed_has_index "$candidate_url"; then
       if [ "$candidate" != "$requested_arch" ]; then
         echo "[WARN] Feed not found for '${requested_arch}', fallback to '${candidate}'"
       fi
-      ARCH="$candidate"
-      ARCH_URL="$candidate_url"
+      SELECTED_ARCH="$candidate"
+      SELECTED_URL="$candidate_url"
       return 0
     fi
   done
-  echo "[ERROR] No usable ${PM} feed found for '${requested_arch}' under ${SDK_URL}" >&2
+  echo "[ERROR] No usable ${PM} feed found for '${requested_arch}' under ${feed_sdk_url}" >&2
   return 1
 }
 
-select_feed_arch "$ARCH"
+REQUESTED_ARCH="$ARCH"
+FEED_LINES=""
+if [ "$FEEDS" = "all" ]; then
+  select_feed_arch "$SDK_URL" "$REQUESTED_ARCH"
+  ARCH="$SELECTED_ARCH"
+  if [ "$PM" = "opkg" ]; then
+    FEED_LINES="src/gz dllkids_feed ${SELECTED_URL}"
+  else
+    FEED_LINES="${SELECTED_URL}/packages.adb"
+  fi
+  echo "[INFO] SDK: $SDK | Arch: $ARCH | Feed: $SELECTED_URL"
+else
+  for sub in $FEEDS; do
+    select_feed_arch "$BASE_URL/$sub/$SDK" "$REQUESTED_ARCH"
+    ARCH="$SELECTED_ARCH"
+    if [ "$PM" = "opkg" ]; then
+      line="src/gz dllkids_${sub} ${SELECTED_URL}"
+    else
+      line="${SELECTED_URL}/packages.adb"
+    fi
+    FEED_LINES="${FEED_LINES:+$FEED_LINES
+}$line"
+    echo "[INFO] SDK: $SDK | Arch: $ARCH | Sub-feed ($sub): $SELECTED_URL"
+  done
+fi
 
 if [ "$PM" = "opkg" ]; then
   echo "[INFO] Downloading usign key: $KEY_URL_OPKG"
   fetch_file "$KEY_URL_OPKG" "$KEY_FILE_OPKG"
   opkg-key add "$KEY_FILE_OPKG"
-  upsert_line "src/gz dllkids_feed ${ARCH_URL}"
 else
   # apk：安装 ECDSA 公钥到 /etc/apk/keys/，长期信任本仓库
   echo "[INFO] Downloading ECDSA key: $KEY_URL_APK"
   mkdir -p /etc/apk/keys
   fetch_file "$KEY_URL_APK" "/etc/apk/keys/dllkids-feed.pub.pem"
   chmod 644 /etc/apk/keys/dllkids-feed.pub.pem
-  # apk-tools v3 规范格式：直接指向 packages.adb 文件，跟上游 distfeeds.list 对齐。
-  # 写成目录的话 apk 还会去尝试 v2 的 ${arch}/APKINDEX.tar.gz fallback，产生 404 warning。
-  upsert_line "${ARCH_URL}/packages.adb"
 fi
 
-echo "[INFO] SDK: $SDK | Arch: $ARCH | Feed: $ARCH_URL"
+# 一次性清理旧 dllkids 源并写入本次选中的源（支持 1 条或多条子源）
+OLD_IFS="$IFS"
+IFS='
+'
+set -- $FEED_LINES
+IFS="$OLD_IFS"
+upsert_lines "$@"
 
 if [ "$PM" = "apk" ]; then
   # 先按已装公钥严格校验；若失败（如仓库正在过渡到稳定 key 期间）回退到 --allow-untrusted

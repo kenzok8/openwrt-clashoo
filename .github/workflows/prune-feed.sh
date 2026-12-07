@@ -33,13 +33,17 @@ esac
 # Sub-paths under the bucket to clean: the firmware tree plus every per-project
 # source feed under openwrt-feed/ (anything not named like an SDK release, since
 # openwrt-feed/<sdk>/<arch>/ is aggregate-feed's mirror and is off limits).
-SUBDIRS=(firmware)
-while IFS= read -r d; do
-  d="${d%/}"
-  [ -n "$d" ] || continue
-  case "$d" in [0-9]*) continue ;; esac
-  SUBDIRS+=("openwrt-feed/$d")
-done < <(rclone lsf --dirs-only "$REMOTE/openwrt-feed/" 2>/dev/null || true)
+if [[ "$PURGE_JELL_27" == "1" ]]; then
+  SUBDIRS=("openwrt-feed/jell")
+else
+  SUBDIRS=(firmware)
+  while IFS= read -r d; do
+    d="${d%/}"
+    [ -n "$d" ] || continue
+    case "$d" in [0-9]*) continue ;; esac
+    SUBDIRS+=("openwrt-feed/$d")
+  done < <(rclone lsf --dirs-only "$REMOTE/openwrt-feed/" 2>/dev/null || true)
+fi
 
 total_files=0
 total_bytes=0
@@ -50,7 +54,7 @@ prune_one() {
   local lsf="$work/lsf" del="$work/del"
 
   echo "::group::scan $base"
-  if ! rclone lsf -R --files-only --format "tsp" --separator $'\t' "$base" > "$lsf" 2> "$work/err"; then
+  if ! rclone lsf -R --fast-list --files-only --format "tsp" --separator $'\t' "$base" > "$lsf" 2> "$work/err"; then
     echo "skip $base (not reachable):"; cat "$work/err"; echo "::endgroup::"; rm -rf "$work"; return 0
   fi
 
@@ -133,7 +137,7 @@ prune_one() {
 
   if [[ "$files" -gt 0 ]]; then
     cut -f2 "$del" > "$work/paths"
-    local args=(delete "$base" --files-from-raw "$work/paths" -v)
+    local args=(delete "$base" --files-from-raw "$work/paths" --fast-list --checkers 32 --transfers 32 -v)
     [[ "$DRY" == "1" ]] && args+=(--dry-run)
     rclone "${args[@]}"
   fi
