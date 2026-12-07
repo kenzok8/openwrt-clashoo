@@ -105,6 +105,7 @@ jobs:
                 return 0
               }
               {
+                if ($1 !~ /\.(apk|ipk)$/) next
                 n = split($1, seg, "/")
                 proj = seg[1]
                 path = seg[2]
@@ -145,9 +146,10 @@ jobs:
           fi
 
           # Current source listing (also the no-change guard input).
+          # Only fingerprint actual package files so signing sub-feed indexes never self-triggers.
           {
             for p in clashoo daed jell tower honk honkloom; do
-              rclone ls "r2:${R2_BUCKET}/openwrt-feed/${p}/" 2>/dev/null | awk -v p="$p" '$2 != "release-manifest.json" {print p"/"$2, $1}' || true
+              rclone ls "r2:${R2_BUCKET}/openwrt-feed/${p}/" 2>/dev/null | awk -v p="$p" '$2 ~ /\.(apk|ipk)$/ {print p"/"$2, $1}' || true
             done
           } | sort > /tmp/cur-fingerprint.txt
 
@@ -773,6 +775,35 @@ jobs:
             echo "removed $(wc -l < placeholders.txt) placeholders"
           fi
 
+          echo "=== [3/3] sign standalone sub-feeds (honk, honkloom) ==="
+          for subproj in honk honkloom; do
+            mkdir -p "subfeeds/${subproj}"
+            rclone copy "r2:${R2_BUCKET}/openwrt-feed/${subproj}/" "subfeeds/${subproj}/" \
+              --include '*.apk' --include '*.ipk' --fast-list --transfers 16 --checkers 16 \
+              --stats 30s --stats-one-line --stats-log-level NOTICE || true
+            for subdir in subfeeds/${subproj}/*/*; do
+              [ -d "$subdir" ] || continue
+              (
+                cd "$subdir" || exit 1
+                apk_n=$(ls ./*.apk 2>/dev/null | wc -l)
+                ipk_n=$(ls ./*.ipk 2>/dev/null | wc -l)
+                if [ "$apk_n" -gt 0 ]; then
+                  rm -f packages.adb APKINDEX*
+                  "$SDK_DIR/staging_dir/host/bin/apk" mkndx -v --allow-untrusted \
+                    --sign-key "$WORK_ROOT/private-key.pem" --output packages.adb ./*.apk
+                  echo "  subfeed $subdir APK=$apk_n -> packages.adb $(wc -c < packages.adb) bytes"
+                fi
+                if [ "$ipk_n" -gt 0 ]; then
+                  rm -f Packages Packages.gz Packages.sig
+                  "$SDK_DIR/scripts/ipkg-make-index.sh" . > Packages 2>/dev/null
+                  gzip -9nc Packages > Packages.gz
+                  "$SDK_DIR/staging_dir/host/bin/usign" -S -m Packages -s "$WORK_ROOT/key-build"
+                  echo "  subfeed $subdir IPK=$ipk_n -> Packages.gz $(wc -c < Packages.gz) bytes, signed"
+                fi
+              )
+            done
+          done
+
       - name: Prepare keys and upload
         if: steps.download.outputs.changed == 'true'
         env:
@@ -848,6 +879,17 @@ jobs:
               done < removed-list.txt
             fi
           fi
+
+          # Publish freshly signed index files for standalone sub-feeds (honk, honkloom).
+          for subproj in honk honkloom; do
+            if [ -d "subfeeds/${subproj}" ]; then
+              echo "Uploading signed indexes for sub-feed ${subproj} ..."
+              rclone copy "subfeeds/${subproj}/" "r2:${R2_BUCKET}/openwrt-feed/${subproj}/" \
+                --filter '+ packages.adb' --filter '+ Packages' --filter '+ Packages.gz' --filter '+ Packages.sig' --filter '- **' \
+                --checksum --fast-list --transfers 8 --checkers 16 --stats 30s --stats-one-line --stats-log-level NOTICE
+              echo "  -> sub-feed ${subproj} done"
+            fi
+          done
 
           # Record the source fingerprint for the next run's no-change guard.
           # Only written after a full successful upload.
