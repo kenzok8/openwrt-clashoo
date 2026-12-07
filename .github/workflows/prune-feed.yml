@@ -16,6 +16,10 @@ on:
         description: "Newest builds to keep per package/firmware"
         type: string
         default: "1"
+      purge_jell_27:
+        description: "Delete inflated 27.DDD.SSSSS LuCI packages under openwrt-feed/jell/"
+        type: boolean
+        default: false
   schedule:
     - cron: "5 4 * * *"   # daily 04:05 UTC (~12:05 Beijing), just before aggregate-feed
 
@@ -55,6 +59,7 @@ jobs:
         env:
           REMOTE: "r2:${{ secrets.R2_BUCKET }}"
           KEEP: ${{ github.event.inputs.keep || '1' }}
+          PURGE_JELL_27: ${{ github.event.inputs.purge_jell_27 == 'true' && '1' || '0' }}
           # Scheduled runs delete for real; manual runs default to dry-run.
           DRY: ${{ github.event_name == 'schedule' && '0' || (github.event.inputs.dry_run == 'false' && '0' || '1') }}
         run: bash .github/workflows/prune-feed.sh

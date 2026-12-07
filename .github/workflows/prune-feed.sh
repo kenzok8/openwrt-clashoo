@@ -20,6 +20,7 @@ set -euo pipefail
 REMOTE="${REMOTE:?set REMOTE, e.g. r2:dllkids-openwrt-feed}"
 KEEP="${KEEP:-1}"
 DRY="${DRY:-1}"
+PURGE_JELL_27="${PURGE_JELL_27:-0}"
 
 # KEEP comes from a manual workflow_dispatch input. awk coerces junk to 0, so
 # "abc" or "-1" would put every file of a group on the delete list.
@@ -109,6 +110,20 @@ prune_one() {
         }
       }
     ' > "$del"
+
+  if [[ "$PURGE_JELL_27" == "1" && "$sub" == "openwrt-feed/jell" ]]; then
+    awk -F'\t' '
+      {
+        sz = $2; p = $3
+        n = split(p, seg, "/"); fn = seg[n]
+        if (fn ~ /-(27|28)\.[0-9]{3}\.[0-9]+(~[0-9a-f]+)?(-r[0-9]+)?\.apk$/ ||
+            fn ~ /_(git-)?(27|28)\.[0-9]{3}\.[0-9]+(-[0-9a-f]+)?(-r[0-9]+)?_[^_]+\.ipk$/) {
+          print sz "\t" p
+        }
+      }
+    ' "$lsf" >> "$del"
+    sort -u -t$'\t' -k2,2 "$del" -o "$del"
+  fi
 
   local files bytes
   files=$(wc -l < "$del" | tr -d ' ')
