@@ -133,13 +133,28 @@ prune_one() {
   files=$(wc -l < "$del" | tr -d ' ')
   bytes=$(awk -F'\t' '{ s += $1 } END { printf "%.0f", s + 0 }' "$del")
   echo "to-delete under $base: $files file(s), $(numfmt --to=iec --suffix=B "${bytes:-0}" 2>/dev/null || echo "${bytes}B")"
-  cut -f2 "$del" | sed 's/^/  DEL /'
+  if [[ "$files" -le 200 ]]; then
+    cut -f2 "$del" | sed 's/^/  DEL /'
+  else
+    cut -f2 "$del" | head -n 40 | sed 's/^/  DEL /'
+    echo "  ... ($((files - 40)) more files omitted)"
+  fi
 
-  if [[ "$files" -gt 0 ]]; then
-    cut -f2 "$del" > "$work/paths"
-    local args=(delete "$base" --files-from-raw "$work/paths" --fast-list --checkers 32 --transfers 32 -v)
-    [[ "$DRY" == "1" ]] && args+=(--dry-run)
-    rclone "${args[@]}"
+  if [[ "$files" -gt 0 && "$DRY" != "1" ]]; then
+    if [[ "$PURGE_JELL_27" == "1" && "$sub" == "openwrt-feed/jell" ]]; then
+      # Native S3 fast-list + include globs avoids per-file HEAD stalls on thousands of objects.
+      rclone delete "$base" --fast-list --checkers 64 --transfers 64 \
+        --include '*-27.[0-9][0-9][0-9].*.apk' \
+        --include '*-28.[0-9][0-9][0-9].*.apk' \
+        --include '*_27.[0-9][0-9][0-9].*.ipk' \
+        --include '*_git-27.[0-9][0-9][0-9].*.ipk' \
+        --include '*_28.[0-9][0-9][0-9].*.ipk' \
+        --include '*_git-28.[0-9][0-9][0-9].*.ipk' \
+        --stats 15s --stats-one-line --stats-log-level NOTICE
+    else
+      cut -f2 "$del" > "$work/paths"
+      rclone delete "$base" --files-from-raw "$work/paths" --no-traverse --checkers 64 --transfers 64 --stats 15s --stats-one-line --stats-log-level NOTICE
+    fi
   fi
 
   total_files=$((total_files + files))
