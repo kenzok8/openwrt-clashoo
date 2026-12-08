@@ -1359,7 +1359,6 @@ return view.extend({
     o.description = _("Intercept IPv6 DNS traffic to prevent devices with hard-coded DNS from bypassing the traffic.");
     o = s.option(form.Flag, 'ipv4_proxy',      _("IPv4 Proxy"));
     o = s.option(form.Flag, 'ipv6_proxy',      _("IPv6 Proxy"));
-    o = s.option(form.Flag, 'fake_ip_ping_hijack', _("Virtual IP Ping Hijacking"));
     o = s.option(form.Flag, 'dns_leak_protect', _("Prevent DNS Leaks"));
     o.description = _("Regular domains use overseas DNS only and follow proxy rules; DoT/DoQ is blocked. Takes effect after restart.<br>") +
                     _("<strong>Warning:</strong> IPv6 resolution is also disabled when IPv6 Proxy is off, to keep the real address from leaking.");
@@ -1566,6 +1565,10 @@ return view.extend({
 
     s = m.section(form.NamedSection, 'config', 'clashoo', _("Advanced DNS"));
     s.addremove = false;
+    o = s.option(form.Flag,        'dns_direct_hijack', _("Direct Core DNS Hijack"));
+    o.default = '1';
+    o.description = _("Route LAN port 53 directly to core DNS (skipping dnsmasq cache to prevent stale Fake-IP issues; local .lan queries forward back to dnsmasq).");
+    o.depends('enable_dns', '1');
     o = s.option(form.Flag,        'dnsforwader',       _("Force DNS Forwarding"));
     o.depends('enable_dns', '1');
     o = s.option(form.ListValue,   'fake_ip_filter_mode', _("Fake-IP Filter Mode"));
@@ -1596,8 +1599,6 @@ Rule mode: every entry needs a <code>fake-ip</code> / <code>real-ip</code> actio
     o.placeholder = _("Recommended blank");
     o.description = _("mihomo writes the ecs parameter to DNS URLs; sing-box writes dns.client_subnet. Leave empty to skip.");
     o.rmempty = true;
-    o = s.option(form.Flag, 'dns_ecs_override', _("Force ECS Override"));
-    o.default = '0';
     o = s.option(form.Flag, 'fallback_filter_geoip', _("Fallback GeoIP Filter"));
     o.default = '0';
     o.description = _("Requires MMDB. If enabled while the local GeoIP database is missing, the core may fail to start. Usually not needed.");
