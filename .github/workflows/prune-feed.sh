@@ -54,7 +54,7 @@ prune_one() {
   local lsf="$work/lsf" del="$work/del"
 
   echo "::group::scan $base"
-  if ! rclone lsf -R --fast-list --files-only --format "tsp" --separator $'\t' "$base" > "$lsf" 2> "$work/err"; then
+  if ! rclone lsf -R --fast-list --use-server-modtime --files-only --format "tsp" --separator $'\t' "$base" > "$lsf" 2> "$work/err"; then
     echo "skip $base (not reachable):"; cat "$work/err"; echo "::endgroup::"; rm -rf "$work"; return 0
   fi
 
@@ -143,7 +143,7 @@ prune_one() {
   if [[ "$files" -gt 0 && "$DRY" != "1" ]]; then
     if [[ "$PURGE_JELL_27" == "1" && "$sub" == "openwrt-feed/jell" ]]; then
       # Native S3 fast-list + include globs avoids per-file HEAD stalls on thousands of objects.
-      rclone delete "$base" --fast-list --checkers 64 --transfers 64 \
+      rclone delete "$base" --fast-list --use-server-modtime --checkers 64 --transfers 64 \
         --include '*-27.[0-9][0-9][0-9].*.apk' \
         --include '*-28.[0-9][0-9][0-9].*.apk' \
         --include '*_27.[0-9][0-9][0-9].*.ipk' \
