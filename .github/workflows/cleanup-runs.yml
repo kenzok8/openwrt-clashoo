@@ -9,6 +9,10 @@ on:
         description: 'Minimum age in hours before deleting failed/cancelled runs (0 = all)'
         type: string
         default: '0'
+      keep_success:
+        description: 'Newest successful/skipped runs to keep per workflow'
+        type: string
+        default: '5'
       dry_run:
         description: 'Preview matching runs without deleting'
         type: boolean
@@ -24,55 +28,83 @@ concurrency:
 jobs:
   cleanup:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Delete failed and cancelled workflow runs
+      - name: Clean old and failed workflow runs
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SELF_RUN_ID: ${{ github.run_id }}
           # Scheduled runs keep the latest 24h of failures for debugging; manual runs default to 0.
           MIN_AGE_HOURS: ${{ github.event_name == 'schedule' && '24' || (inputs.min_age_hours != '' && inputs.min_age_hours || '0') }}
+          KEEP_SUCCESS: ${{ inputs.keep_success != '' && inputs.keep_success || '5' }}
           DRY_RUN: ${{ inputs.dry_run == true && '1' || '0' }}
         run: |
           set -euo pipefail
 
-          case "$MIN_AGE_HOURS" in
-            ''|*[!0-9]*) MIN_AGE_HOURS=0 ;;
-          esac
+          case "$MIN_AGE_HOURS" in ''|*[!0-9]*) MIN_AGE_HOURS=0 ;; esac
+          case "$KEEP_SUCCESS" in ''|*[!0-9]*) KEEP_SUCCESS=5 ;; esac
 
           now_epoch="$(date -u +%s)"
           cutoff_epoch=$((now_epoch - MIN_AGE_HOURS * 3600))
-          deleted=0
-          skipped=0
+          deleted_failed=0
+          deleted_old=0
+          kept_recent=0
 
+          runs_json="$(mktemp)"
+          trap 'rm -f "$runs_json"' EXIT
+
+          gh api --paginate --slurp "repos/${REPO}/actions/runs?per_page=100" \
+            | jq '[.[].workflow_runs[] | select(.status == "completed")]' > "$runs_json"
+
+          # 1. Delete failed / cancelled / timed_out / startup_failure runs older than MIN_AGE_HOURS
           while IFS=$'\t' read -r id conclusion created_at name; do
             [ -n "$id" ] || continue
             [ "$id" = "$SELF_RUN_ID" ] && continue
 
             run_epoch="$(date -u -d "$created_at" +%s 2>/dev/null || echo 0)"
             if [ "$MIN_AGE_HOURS" -gt 0 ] && [ "$run_epoch" -gt "$cutoff_epoch" ]; then
-              skipped=$((skipped + 1))
+              kept_recent=$((kept_recent + 1))
               continue
             fi
 
             if [ "$DRY_RUN" = "1" ]; then
-              echo "[dry-run] would delete run $id ($conclusion, $created_at) - $name"
-              deleted=$((deleted + 1))
+              echo "[dry-run] delete failed run $id ($conclusion, $created_at) - $name"
+              deleted_failed=$((deleted_failed + 1))
+            elif gh api -X DELETE "repos/${REPO}/actions/runs/${id}" >/dev/null; then
+              echo "Deleted failed run $id ($conclusion, $created_at) - $name"
+              deleted_failed=$((deleted_failed + 1))
             else
-              if gh api -X DELETE "repos/${REPO}/actions/runs/${id}" >/dev/null; then
-                echo "Deleted run $id ($conclusion, $created_at) - $name"
-                deleted=$((deleted + 1))
-              else
-                echo "::warning::Failed to delete run $id"
-              fi
+              echo "::warning::Failed to delete run $id"
             fi
           done < <(
-            gh api --paginate "repos/${REPO}/actions/runs?per_page=100" \
-              --jq '.workflow_runs[]
-                | select(.status == "completed")
-                | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out" or .conclusion == "startup_failure")
-                | "\(.id)\t\(.conclusion)\t\(.created_at)\t\(.name)"'
+            jq -r '.[]
+              | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out" or .conclusion == "startup_failure")
+              | "\(.id)\t\(.conclusion)\t\(.created_at)\t\(.name)"' "$runs_json"
           )
 
-          echo "Summary: processed=${deleted}, kept_recent=${skipped}, dry_run=${DRY_RUN}"
+          # 2. Keep only the newest KEEP_SUCCESS completed non-failure runs per workflow_id
+          while IFS=$'\t' read -r id conclusion created_at name; do
+            [ -n "$id" ] || continue
+            [ "$id" = "$SELF_RUN_ID" ] && continue
+
+            if [ "$DRY_RUN" = "1" ]; then
+              echo "[dry-run] delete old run $id ($conclusion, $created_at) - $name"
+              deleted_old=$((deleted_old + 1))
+            elif gh api -X DELETE "repos/${REPO}/actions/runs/${id}" >/dev/null; then
+              echo "Deleted old run $id ($conclusion, $created_at) - $name"
+              deleted_old=$((deleted_old + 1))
+            else
+              echo "::warning::Failed to delete run $id"
+            fi
+          done < <(
+            jq -r --argjson keep "$KEEP_SUCCESS" '
+              [ .[] | select(.conclusion != "failure" and .conclusion != "cancelled" and .conclusion != "timed_out" and .conclusion != "startup_failure") ]
+              | group_by(.workflow_id)
+              | map(sort_by(.created_at) | reverse | .[$keep:][])
+              | .[]
+              | "\(.id)\t\(.conclusion)\t\(.created_at)\t\(.name)"
+            ' "$runs_json"
+          )
+
+          echo "Summary: deleted_failed=${deleted_failed}, deleted_old=${deleted_old}, kept_recent_failed=${kept_recent}, keep_success=${KEEP_SUCCESS}, dry_run=${DRY_RUN}"
