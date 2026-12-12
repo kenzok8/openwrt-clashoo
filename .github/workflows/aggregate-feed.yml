@@ -942,11 +942,15 @@ jobs:
               listing=$(rclone ls "r2:${R2_BUCKET}/openwrt-feed/${sdk}/${arch}/" 2>/dev/null || true)
               if [ -z "$listing" ]; then echo "  -> FAIL (empty)"; fail=1; continue; fi
               # Index file(s) must be present.
+              # Here-strings, not echo | grep -q: under pipefail, grep -q
+              # exiting on first match SIGPIPEs echo and the pipeline
+              # reports failure even when the file is present (run
+              # 48878276025 false FAIL on arm_cortex-a9_vfpv3-d16).
               if [ -f "merged/${sdk}/${arch}/packages.adb" ]; then
-                echo "$listing" | grep -q ' packages.adb$' || { echo "  -> FAIL (no packages.adb)"; fail=1; }
+                grep -q ' packages.adb$' <<<"$listing" || { echo "  -> FAIL (no packages.adb)"; fail=1; }
               fi
               if [ -f "merged/${sdk}/${arch}/Packages.gz" ]; then
-                echo "$listing" | grep -q ' Packages.gz$' || { echo "  -> FAIL (no Packages.gz)"; fail=1; }
+                grep -q ' Packages.gz$' <<<"$listing" || { echo "  -> FAIL (no Packages.gz)"; fail=1; }
               fi
               # Removed files must be gone.
               if [ -f removed-list.txt ]; then
@@ -954,7 +958,7 @@ jobs:
                   case "$rpath" in
                     "${sdk}/${arch}/"*)
                       fn=$(basename "$rpath")
-                      if echo "$listing" | grep -q " ${fn}$"; then
+                      if grep -q " ${fn}$" <<<"$listing"; then
                         echo "  -> FAIL (removed file still present: $fn)"; fail=1
                       fi
                       ;;
