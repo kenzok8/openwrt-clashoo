@@ -1637,3 +1637,9 @@ msgstr "内核接管"
 
 msgid "eBPF core captures traffic itself; turn off Clashoo forwarding rules"
 msgstr "eBPF 内核自行接管流量，请关闭 Clashoo 的转发规则"
+
+msgid "Direct Core DNS Hijack"
+msgstr "直连核心 DNS 接管"
+
+msgid "Route LAN port 53 directly to core DNS (skipping dnsmasq cache to prevent stale Fake-IP issues; local .lan queries forward back to dnsmasq)."
+msgstr "将局域网 53 端口直接转发给代理核心 DNS（跳过 dnsmasq 缓存避免 Fake-IP 错位，本地 .lan 查询自动回指 dnsmasq）。"

@@ -4,6 +4,56 @@
 
 import { access, popen, glob, readfile, writefile, stat, lstat, unlink, open, rename, rmdir, lsdir } from 'fs';
 import { cursor } from 'uci';
+import * as ubus from 'ubus';
+
+const BIN_META_CACHE_FILE = '/tmp/clashoo/bin_meta.json';
+let _ubus_conn = null;
+let _ubus_svc_cache = {};
+let _bin_meta_cache = null;
+
+function ubus_conn() {
+	if (_ubus_conn === null) {
+		try { _ubus_conn = ubus.connect() || false; } catch (e) { _ubus_conn = false; }
+	}
+	return _ubus_conn || null;
+}
+
+function load_bin_meta_cache() {
+	if (_bin_meta_cache !== null) return _bin_meta_cache;
+	_bin_meta_cache = {};
+	let raw = access(BIN_META_CACHE_FILE, 'r') ? readfile(BIN_META_CACHE_FILE) : '';
+	if (raw) {
+		try {
+			let parsed = json(raw);
+			if (type(parsed) == 'object') _bin_meta_cache = parsed;
+		} catch (e) {}
+	}
+	return _bin_meta_cache;
+}
+
+function save_bin_meta_cache() {
+	if (_bin_meta_cache === null) return;
+	system('mkdir -p /tmp/clashoo >/dev/null 2>&1');
+	let tmp = BIN_META_CACHE_FILE + '.tmp.' + time();
+	if (writefile(tmp, sprintf('%J', _bin_meta_cache)) !== null)
+		rename(tmp, BIN_META_CACHE_FILE);
+	else
+		unlink(tmp);
+}
+
+function cached_file_meta(key, path, compute_fn) {
+	let st = stat(path);
+	if (!st) return '';
+	let sig = st.mtime + ':' + st.size;
+	let cache = load_bin_meta_cache();
+	let entry = cache[key];
+	if (type(entry) == 'object' && entry.sig == sig && entry.val != null)
+		return entry.val;
+	let val = compute_fn() || '';
+	cache[key] = { sig: sig, val: val };
+	save_bin_meta_cache();
+	return val;
+}
 
 // 兼容 ucode < 2026-10-10：原生缺少 mkdtemp，改用 mktemp -d
 function mkdtemp(tpl) {
@@ -224,18 +274,30 @@ function get_service_name() {
 return get_core_type() === 'singbox' ? 'clashoo' : get_mihomo_service_name();
 }
 
-// 只看 procd 自家实例 PID。pidof 会撞 openclash / nikki / passwall 的同名进程，
-// 用 ubus 走 procd 真相来源；instance 为空时保留旧的 wildcard 行为。
+// 只看 procd 自家实例 PID。通过原生 ubus IPC + 单次请求内缓存，0 fork 替代 5 次 shell 管道。
 function procd_instance_pid(service, instance) {
-let filter = instance ? '@.' + service + '.instances.' + instance + '.pid' :
-  '@["' + service + '"].instances.*.pid';
-let query = '{"name":"' + service + '","verbose":true}';
-let p = popen('ubus call service list ' + shell_quote(query) +
-  ' 2>/dev/null | jsonfilter -e ' + shell_quote(filter) + ' 2>/dev/null | head -n1');
-if (!p) return 0;
-let s = trim(p.read('all'));
-p.close();
-let pid = int(s) || 0;
+let svc_data = _ubus_svc_cache[service];
+if (!(service in _ubus_svc_cache)) {
+	let conn = ubus_conn();
+	if (conn) {
+		try { svc_data = conn.call('service', 'list', { name: service, verbose: true }) || {}; }
+		catch (e) { svc_data = {}; }
+	} else {
+		svc_data = {};
+	}
+	_ubus_svc_cache[service] = svc_data;
+}
+let insts = (svc_data[service] && svc_data[service].instances) ? svc_data[service].instances : null;
+if (type(insts) != 'object') return 0;
+let pid = 0;
+if (instance) {
+	pid = int((insts[instance] && insts[instance].pid) || 0) || 0;
+} else {
+	for (let k in keys(insts)) {
+		let p = int((insts[k] && insts[k].pid) || 0) || 0;
+		if (p > 0) { pid = p; break; }
+	}
+}
 if (pid > 0 && !access('/proc/' + pid, 'r')) pid = 0;
 return pid;
 }
@@ -351,14 +413,16 @@ return ip;
 
 function get_core_version(binary) {
 if (!binary) return '';
-let cmd = match(binary, /sing-box(-[a-z]+)?$/)
-? (shell_quote(binary) + ' version 2>&1 | head -1')
-: (shell_quote(binary) + ' -v 2>&1 | head -1');
-let p = popen(cmd);
-if (!p) return '';
-let v = trim(p.read('all'));
-p.close();
-return v;
+return cached_file_meta('ver:' + binary, binary, function() {
+	let cmd = match(binary, /sing-box(-[a-z]+)?$/)
+		? (shell_quote(binary) + ' version 2>&1 | head -1')
+		: (shell_quote(binary) + ' -v 2>&1 | head -1');
+	let p = popen(cmd);
+	if (!p) return '';
+	let v = trim(p.read('all'));
+	p.close();
+	return v;
+});
 }
 
 /* eBPF 入站只存在于第三方 mihomo 分支（如 alpha-smart-xxx-ebpf），
@@ -717,11 +781,7 @@ return get_current_config('mihomo');
 }
 
 function now_epoch_sec() {
-let p = popen('date +%s 2>/dev/null');
-if (!p) return 0;
-let raw = trim(p.read('all'));
-p.close();
-return raw ? int(raw) : 0;
+return time();
 }
 
 function default_probe_result() {
@@ -794,9 +854,8 @@ let cmd = readfile('/proc/' + pid + '/cmdline') || '';
 return index(cmd, 'access_check_daemon.sh') >= 0;
 }
 
+// On-demand access check: never spawn a 24x7 background polling daemon when no UI is open.
 function ensure_access_check_daemon() {
-if (access_check_daemon_running()) return true;
-system('nohup nice -n 19 sh /usr/share/clashoo/net/access_check_daemon.sh >/dev/null 2>&1 </dev/null &');
 return true;
 }
 
@@ -852,10 +911,11 @@ let q = shell_quote(pkg);
 return shell_read("if command -v opkg >/dev/null 2>&1; then opkg status " + q + " 2>/dev/null | awk -F': ' '/^Version:/{print $2; exit}'; elif command -v apk >/dev/null 2>&1; then apk list -I " + q + " 2>/dev/null | awk '{print $1; exit}' | sed -n 's/^" + pkg + "-//p'; fi");
 }
 
-// lgbm has no version; use a short sha256 of the model as its identifier (like Smart's hash)
+// lgbm has no version; cache short sha256 by (mtime, size) so 2s polling never re-hashes 9MB.
 function lgbm_local_ver() {
-if (!stat('/etc/clashoo/Model.bin')) return '';
-return trim(shell_read("sha256sum /etc/clashoo/Model.bin 2>/dev/null | cut -c1-12") || '');
+return cached_file_meta('sha:Model.bin', '/etc/clashoo/Model.bin', function() {
+	return trim(shell_read("sha256sum /etc/clashoo/Model.bin 2>/dev/null | cut -c1-12") || '');
+});
 }
 
 function file_mtime_label(path) {
@@ -2842,6 +2902,7 @@ let api = get_clash_api_auth();
 	                       runtime_degraded, runtime_degrade_reason,
 	                       health_status, health_detail, has_tun_device,
 	                       core_type: configured_core, dcore, local_ip,
+	                       core_is_ebpf: core_is_ebpf_build(find_binary()),
 	                       has_mihomo_stable: has_mihomo_stable(),
 	                       has_mihomo_alpha: !!access('/usr/share/clashoo/bin/mihomo-alpha', 'x'),
 	                       has_singbox_stable: !!access(SINGBOX_BINARY_PATHS[0], 'x'),
