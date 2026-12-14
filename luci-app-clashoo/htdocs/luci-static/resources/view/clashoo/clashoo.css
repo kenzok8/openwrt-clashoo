@@ -2202,12 +2202,19 @@ html[data-bs-theme="dark"] .cl-wrap.cl-system-page #cl-panel-kernel .cl-componen
   padding: 0 !important;
 }
 
-/* 统一表格内表单控件高度与宽度，彻底杜绝错落 */
-.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table input[type="text"],
-.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table input[type="password"],
-.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table select,
-.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-input-text,
-.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-input-select {
+/* 统一表格内表单控件高度、宽度与边框风格，彻底杜绝宽窄不一与错落 */
+body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-value-field,
+body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cl-control-wrap {
+  max-width: none !important;
+}
+
+body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-value-field input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]),
+body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-value-field select,
+body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table input[type="text"],
+body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table input[type="password"],
+body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table select,
+body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-input-text,
+body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-input-select {
   width: 100% !important;
   min-width: 0 !important;
   max-width: 100% !important;
@@ -2216,7 +2223,20 @@ html[data-bs-theme="dark"] .cl-wrap.cl-system-page #cl-panel-kernel .cl-componen
   line-height: 32px !important;
   padding: 0 10px !important;
   margin: 0 !important;
+  border: 1px solid var(--cl-input-border, rgba(128, 128, 128, 0.28)) !important;
+  border-radius: var(--border-radius, 8px) !important;
+  background: var(--cl-input-bg, rgba(128, 128, 128, 0.05)) !important;
+  box-shadow: none !important;
   box-sizing: border-box !important;
+}
+
+body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-create {
+  padding-left: 0 !important;
+  margin-left: 0 !important;
+}
+
+body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-create > * {
+  margin-left: 0 !important;
 }
 
 .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .control-group {
