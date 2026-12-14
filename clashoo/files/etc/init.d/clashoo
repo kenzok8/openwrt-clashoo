@@ -939,19 +939,21 @@ revert_dns() {
 
 add_cron(){
 #===========================================================================================================================
+	mkdir -p /etc/crontabs >/dev/null 2>&1 || true
+	[ -f "$CRON_FILE" ] || : > "$CRON_FILE"
 	# core.log 落在 tmpfs 上，按分钟卡一次大小；内核对日志没有上限，
 	# 一旦刷屏写满 /tmp，dnsmasq 与配置生成都会跟着挂。
-	[ -z "$(grep -w "lib/core_log_guard.sh" "$CRON_FILE")" ] && echo "* * * * * sh /usr/share/clashoo/lib/core_log_guard.sh >/dev/null 2>&1" >> "$CRON_FILE"
+	[ -z "$(grep -w "lib/core_log_guard.sh" "$CRON_FILE" 2>/dev/null)" ] && echo "* * * * * sh /usr/share/clashoo/lib/core_log_guard.sh >/dev/null 2>&1" >> "$CRON_FILE"
 
 	auto=$(uci get clashoo.config.auto_update 2>/dev/null)
 	clear=$(uci get clashoo.config.auto_clear_log 2>/dev/null)
 	if [ "${auto:-0}" -eq 1 ] || [ "${clear:-0}" -eq 1 ]; then
-		[ -z "$(grep -w "/usr/share/clashoo/update/maintenance_cron.sh" "$CRON_FILE")" ] && echo "23 * * * * sh /usr/share/clashoo/update/maintenance_cron.sh >/dev/null 2>&1" >> "$CRON_FILE"
+		[ -z "$(grep -w "/usr/share/clashoo/update/maintenance_cron.sh" "$CRON_FILE" 2>/dev/null)" ] && echo "23 * * * * sh /usr/share/clashoo/update/maintenance_cron.sh >/dev/null 2>&1" >> "$CRON_FILE"
 	fi
 
 	sub_auto=$(uci get clashoo.config.auto_subscription_update 2>/dev/null)
 	if [ "${sub_auto:-0}" -eq 1 ]; then
-		[ -z "$(grep -w "/usr/share/clashoo/update/subscription_update_cron.sh" "$CRON_FILE")" ] && echo "7 * * * * sh /usr/share/clashoo/update/subscription_update_cron.sh >/dev/null 2>&1" >> "$CRON_FILE"
+		[ -z "$(grep -w "/usr/share/clashoo/update/subscription_update_cron.sh" "$CRON_FILE" 2>/dev/null)" ] && echo "7 * * * * sh /usr/share/clashoo/update/subscription_update_cron.sh >/dev/null 2>&1" >> "$CRON_FILE"
 	fi
 	
 	lgbm_auto=$(uci get clashoo.config.smart_lgbm_auto_update 2>/dev/null)
@@ -961,7 +963,7 @@ add_cron(){
 		[ "$lgbm_interval" -lt 1 ] && lgbm_interval=72
 		lgbm_days=$(( lgbm_interval / 24 ))
 		[ "$lgbm_days" -lt 1 ] && lgbm_days=1
-		[ -z "$(grep -w "update/lgbm_update.sh" "$CRON_FILE")" ] && echo "0 3 */$lgbm_days * * sh /usr/share/clashoo/update/lgbm_update.sh >/dev/null 2>&1" >> "$CRON_FILE"
+		[ -z "$(grep -w "update/lgbm_update.sh" "$CRON_FILE" 2>/dev/null)" ] && echo "0 3 */$lgbm_days * * sh /usr/share/clashoo/update/lgbm_update.sh >/dev/null 2>&1" >> "$CRON_FILE"
 	fi
 	crontab "$CRON_FILE"
 #=========================================================================================================================== 	
@@ -969,6 +971,7 @@ add_cron(){
 
 del_cron(){
 #=========================================================================================================================== 
+	[ -f "$CRON_FILE" ] || return 0
 	sed -i '/update\/geoip.sh/d' "$CRON_FILE"
 	sed -i '/rpc_async.sh update_geoip/d' "$CRON_FILE"
 	sed -i '/\/usr\/share\/clash\/geoip.sh/d' "$CRON_FILE"
@@ -2420,6 +2423,38 @@ _mihomo_proxy_dns_valid() {
 	[ "$policy_count" = "0" ] && [ "$respect_rules" != "true" ]
 }
 
+# Lock-free tmpfs preflight sandbox: symlinks rulesets/providers/geo data without cache.db
+# so `mihomo -t` never stalls 1s+ waiting on the live process's exclusive bbolt cache lock.
+_mihomo_preflight_test() {
+	local _cfg="$1" _co="${2:-0}" _pf_dir _e _b _rc=0
+	mkdir -p "$MIHOMO_RUNTIME_DIR" >/dev/null 2>&1
+	_pf_dir="${MIHOMO_RUNTIME_DIR}/.preflight.$$"
+	rm -rf "$_pf_dir" 2>/dev/null
+	if mkdir -p "$_pf_dir" 2>/dev/null; then
+		for _e in "$CLASH_CONFIG"/*; do
+			[ -e "$_e" ] || [ -L "$_e" ] || continue
+			_b="${_e##*/}"
+			case "$_b" in
+				cache.db|config.yaml) continue ;;
+			esac
+			ln -s "$_e" "${_pf_dir}/${_b}" 2>/dev/null || true
+		done
+		if [ "$_co" = "1" ]; then
+			SAFE_PATHS=/ _run_with_timeout 15 "$CLASH" -d "$_pf_dir" -f "$_cfg" -t >> "$CORE_LOG_PATH" 2>&1
+		else
+			SAFE_PATHS="${CLASH_CONFIG}:${MIHOMO_RUNTIME_DIR}:${_pf_dir}" _run_with_timeout 15 "$CLASH" -d "$_pf_dir" -f "$_cfg" -t >> "$CORE_LOG_PATH" 2>&1
+		fi
+		_rc=$?
+		rm -rf "$_pf_dir" 2>/dev/null
+		return "$_rc"
+	fi
+	if [ "$_co" = "1" ]; then
+		SAFE_PATHS=/ _run_with_timeout 15 "$CLASH" -d "$CLASH_CONFIG" -f "$_cfg" -t >> "$CORE_LOG_PATH" 2>&1
+	else
+		SAFE_PATHS="${CLASH_CONFIG}:${MIHOMO_RUNTIME_DIR}" _run_with_timeout 15 "$CLASH" -d "$CLASH_CONFIG" -f "$_cfg" -t >> "$CORE_LOG_PATH" 2>&1
+	fi
+}
+
 _start_launch_core() {
 	local _cmd _core_only _run_cfg
 	disable_quic_gso=$(uci get clashoo.config.disable_quic_gso 2>/dev/null)
@@ -2445,8 +2480,8 @@ _start_launch_core() {
 	fi
 
 	# preflight dry-run with watchdog: bail on bad config without touching
-	# firewall/dnsmasq, and never let a geo auto-download freeze startup/UI.
-	_run_with_timeout 15 "$CLASH" -d "$CLASH_CONFIG" -f "$_run_cfg" -t >> "$CORE_LOG_PATH" 2>&1
+	# firewall/dnsmasq, and never let a geo auto-download or cache.db lock freeze startup/UI.
+	_mihomo_preflight_test "$_run_cfg" "${_core_only:-0}"
 	_pf_rc=$?
 	if [ "$_pf_rc" -ne 0 ]; then
 		_pf_reason="$(_preflight_reason)"
@@ -2770,16 +2805,14 @@ _stop_service_impl(){
 }
 
 _mihomo_reload_api() {
-	local _path="$1" _response="$2" _dp _ds _lip
+	local _path="$1" _response="$2" _dp _ds
 	_dp="$(uci -q get clashoo.config.dash_port)"; [ -n "$_dp" ] || _dp=9090
 	_ds="$(uci -q get clashoo.config.dash_pass)"
-	_lip="$(uci -q get network.lan.ipaddr 2>/dev/null | awk -F'/' '{print $1}')"
-	[ -n "$_lip" ] || _lip=127.0.0.1
 	MIHOMO_RELOAD_CURL_RC=0
-	MIHOMO_RELOAD_HTTP_CODE="$(curl -sS -m 5 -o "$_response" -w '%{http_code}' \
+	MIHOMO_RELOAD_HTTP_CODE="$(curl -sS --noproxy '*' -m 5 -o "$_response" -w '%{http_code}' \
 		-H "Authorization: Bearer ${_ds}" -H "Content-Type: application/json" \
 		-X PUT -d '{"path":"'"$_path"'"}' \
-		"http://${_lip}:${_dp}/configs?force=true" 2>/dev/null)" || MIHOMO_RELOAD_CURL_RC=$?
+		"http://127.0.0.1:${_dp}/configs?force=true" 2>/dev/null)" || MIHOMO_RELOAD_CURL_RC=$?
 	[ "$MIHOMO_RELOAD_CURL_RC" -eq 0 ] || return 1
 	case "$MIHOMO_RELOAD_HTTP_CODE" in
 		2??) return 0 ;;
@@ -2817,7 +2850,39 @@ _mihomo_reload_restore() {
 }
 
 reload_service() {
-	_clashoo_run_locked _reload_service_impl "$@"
+	local _pending="/tmp/lock/clashoo_reload.pending" _rc=0
+	if [ "${CLASHOO_LOCK_HELD:-0}" = "1" ] || ! command -v flock >/dev/null 2>&1; then
+		_reload_service_impl "$@"
+		return $?
+	fi
+	mkdir -p /tmp/lock >/dev/null 2>&1 || true
+	exec 9>"$SERVICE_LOCK_FILE"
+	if ! flock -n 9; then
+		# Coalesce concurrent reloads: mark pending so the active holder performs one
+		# final pass after finishing, avoiding redundant serialized full reloads.
+		: > "$_pending" 2>/dev/null || true
+		if ! flock -w 60 9; then
+			exec 9>&-
+			return 1
+		fi
+		if [ ! -f "$_pending" ]; then
+			flock -u 9 2>/dev/null || true
+			exec 9>&-
+			return 0
+		fi
+	fi
+	CLASHOO_LOCK_HELD=1
+	export CLASHOO_LOCK_HELD
+	while :; do
+		rm -f "$_pending" 2>/dev/null || true
+		_reload_service_impl "$@"
+		_rc=$?
+		[ "$_rc" -eq 0 ] && [ -f "$_pending" ] || break
+	done
+	CLASHOO_LOCK_HELD=0
+	flock -u 9 2>/dev/null || true
+	exec 9>&-
+	return "$_rc"
 }
 
 _reload_service_impl()
@@ -2872,11 +2937,7 @@ _reload_service_impl()
 			rm -f "$_candidate" "$_previous" "$_response" "$_dns_backup"
 			return 1
 		fi
-		if [ "$_cur_core_only" = "1" ]; then
-			SAFE_PATHS=/ _run_with_timeout 15 "$CLASH" -d "$CLASH_CONFIG" -f "$_candidate" -t >> "$CORE_LOG_PATH" 2>&1
-		else
-			SAFE_PATHS="${CLASH_CONFIG}:${MIHOMO_RUNTIME_DIR}" _run_with_timeout 15 "$CLASH" -d "$CLASH_CONFIG" -f "$_candidate" -t >> "$CORE_LOG_PATH" 2>&1
-		fi
+		_mihomo_preflight_test "$_candidate" "${_cur_core_only:-0}"
 		_pf_rc=$?
 		if [ "$_pf_rc" -ne 0 ]; then
 			if [ "$_pf_rc" -eq 124 ]; then

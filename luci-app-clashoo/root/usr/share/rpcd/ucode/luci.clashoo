@@ -7,11 +7,25 @@ import { cursor } from 'uci';
 import * as ubus from 'ubus';
 
 const BIN_META_CACHE_FILE = '/tmp/clashoo/bin_meta.json';
+const SVC_CACHE_TTL_MS = 300;
 let _ubus_conn = null;
 let _ubus_svc_cache = {};
 let _bin_meta_cache = null;
 
-function ubus_conn() {
+function mono_ms() {
+	let c = clock(true);
+	return c ? (c[0] * 1000 + int(c[1] / 1000000)) : (time() * 1000);
+}
+
+function invalidate_svc_cache() {
+	_ubus_svc_cache = {};
+}
+
+function ubus_conn(force_reconnect) {
+	if (force_reconnect && _ubus_conn) {
+		try { _ubus_conn.disconnect(); } catch (e) {}
+		_ubus_conn = null;
+	}
 	if (_ubus_conn === null) {
 		try { _ubus_conn = ubus.connect() || false; } catch (e) { _ubus_conn = false; }
 	}
@@ -274,18 +288,29 @@ function get_service_name() {
 return get_core_type() === 'singbox' ? 'clashoo' : get_mihomo_service_name();
 }
 
-// 只看 procd 自家实例 PID。通过原生 ubus IPC + 单次请求内缓存，0 fork 替代 5 次 shell 管道。
+// 只看 procd 自家实例 PID。通过原生 ubus IPC + 300ms 短窗缓存，避免 rpcd 常驻进程锁死旧状态。
 function procd_instance_pid(service, instance) {
-let svc_data = _ubus_svc_cache[service];
-if (!(service in _ubus_svc_cache)) {
-	let conn = ubus_conn();
+let now = mono_ms();
+let entry = _ubus_svc_cache[service];
+let svc_data;
+if (type(entry) == 'object' && (now - entry.ts) >= 0 && (now - entry.ts) < SVC_CACHE_TTL_MS) {
+	svc_data = entry.data;
+} else {
+	svc_data = null;
+	let conn = ubus_conn(false);
 	if (conn) {
-		try { svc_data = conn.call('service', 'list', { name: service, verbose: true }) || {}; }
-		catch (e) { svc_data = {}; }
-	} else {
-		svc_data = {};
+		try { svc_data = conn.call('service', 'list', { name: service, verbose: true }); }
+		catch (e) { svc_data = null; }
 	}
-	_ubus_svc_cache[service] = svc_data;
+	if (svc_data == null) {
+		conn = ubus_conn(true);
+		if (conn) {
+			try { svc_data = conn.call('service', 'list', { name: service, verbose: true }); }
+			catch (e) { svc_data = null; }
+		}
+	}
+	svc_data = svc_data || {};
+	_ubus_svc_cache[service] = { ts: now, data: svc_data };
 }
 let insts = (svc_data[service] && svc_data[service].instances) ? svc_data[service].instances : null;
 if (type(insts) != 'object') return 0;
@@ -2196,6 +2221,7 @@ return { success: false, error: 'version_failed', message: '' + e };
 status: {
 call: function() {
 try {
+invalidate_svc_cache();
 let c = cursor();
 c.load('clashoo');
 let configured_core = get_core_type();
@@ -2246,19 +2272,24 @@ return { success: false, error: 'status_failed', message: '' + e };
 
 reload: {
 call: function() {
+invalidate_svc_cache();
 let svc = get_service_name();
-return { success: system('service ' + svc + ' reload >/dev/null 2>&1') == 0 };
+let ok = system('service ' + svc + ' reload >/dev/null 2>&1') == 0;
+invalidate_svc_cache();
+return { success: ok };
 }
 },
 
 restart: {
 call: function() {
+invalidate_svc_cache();
 return { success: system('sh /usr/share/clashoo/rpc/rpc_async.sh restart >/dev/null 2>&1') == 0 };
 }
 },
 
 start: {
 call: function() {
+invalidate_svc_cache();
 let c = cursor();
 c.load('clashoo');
 c.set('clashoo', 'config', 'enable', '1');
@@ -2271,6 +2302,7 @@ return { success: true };
 
 stop: {
 call: function() {
+invalidate_svc_cache();
 let c = cursor();
 c.load('clashoo');
 c.set('clashoo', 'config', 'enable', '0');
@@ -2862,6 +2894,7 @@ try {
 overview: {
 call: function() {
 try {
+	invalidate_svc_cache();
 	let c = cursor();
 	c.load('clashoo');
 	let configured_core = get_core_type();

@@ -375,7 +375,18 @@ doc.tun = {
 let tun_mtu = a('tun_mtu');
 if (tun_mtu != null && length(trim(tun_mtu + '')))
 	doc.tun.mtu = int(tun_mtu);
-if (ab('tun_gso', false)) {
+// Auto-enable TUN GSO on Linux >= 6.2 unless explicitly disabled (2-4x TUN throughput, zero RAM cost).
+let tun_gso_opt = a('tun_gso');
+let enable_tun_gso = false;
+if (tun_gso_opt != null && length(trim(tun_gso_opt + ''))) {
+	enable_tun_gso = b(tun_gso_opt, false);
+} else if (tun_enabled) {
+	let rel = trim(readfile('/proc/sys/kernel/osrelease') || '');
+	let km = match(rel, /^([0-9]+)\.([0-9]+)/);
+	if (km && (int(km[1]) > 6 || (int(km[1]) == 6 && int(km[2]) >= 2)))
+		enable_tun_gso = true;
+}
+if (enable_tun_gso) {
 	doc.tun.gso = true;
 	doc.tun['gso-max-size'] = i(a('tun_gso_max_size'), 65536);
 }
@@ -435,6 +446,7 @@ let dns = type(doc.dns) == 'object' ? doc.dns : {};
 doc.dns = dns;
 
 dns.enable = ab('enable_dns', true);
+if (dns['cache-algorithm'] == null) dns['cache-algorithm'] = 'arc';
 dns.listen = '0.0.0.0:' + dns_port;
 dns['enhanced-mode'] = enhanced_mode;
 dns['fake-ip-range'] = s(a('fake_ip_range'), '198.18.0.1/16');
@@ -576,7 +588,9 @@ if (filter_mode != 'whitelist') {
 	let has_cn = false;
 	for (let f in raw_filters)
 		if (match(lc(f + ''), /cn_domain|geosite:cn/)) { has_cn = true; break; }
-	if (!has_cn) push(raw_filters, 'rule-set:cn_domain');
+	// Put bundled local cn_domain near the front so cold-start DNS hits local cn.mrs in 0ms
+	// without waiting for remote rule-providers to finish downloading.
+	if (!has_cn) unshift(raw_filters, 'rule-set:cn_domain');
 	// Skip Fake-IP for DoH/DDR canary domains so nameserver-policy returns real NXDOMAIN.
 	if (leak_protect) {
 		for (let canary in ['use-application-dns.net', 'mask.icloud.com', 'mask-h2.icloud.com', '_dns.resolver.arpa'])

@@ -703,6 +703,8 @@ generate_atomic_table() {
 		fi
 
 		if [ "$tcp_mode" = "redirect" ]; then
+			# Let DoT (TCP/853) reach forward_guard for instant kernel TCP RST instead of wasting core handshake.
+			bool_enabled "$leak_protect" && printf '\t\tmeta l4proto tcp tcp dport 853 return\n'
 			[ -n "$fwmark_elements" ] && printf '\t\tmeta mark { %s } return\n' "$fwmark_elements"
 			! bool_enabled "$ipv4_proxy" && printf '\t\tmeta nfproto ipv4 return\n'
 			! bool_enabled "$ipv6_proxy" && printf '\t\tmeta nfproto ipv6 return\n'
@@ -754,7 +756,7 @@ generate_atomic_table() {
 			printf '\t}\n\n'
 		fi
 
-		# ── 2. PREROUTING MANGLE (Four-Level Fast-Path for TProxy + TUN Bypass) ──
+		# ── 2. PREROUTING MANGLE (Five-Level Fast-Path for TProxy + TUN Bypass) ──
 		if [ "$need_mangle" -eq 1 ]; then
 			printf '\tchain prerouting_mangle {\n'
 			printf '\t\ttype filter hook prerouting priority mangle; policy accept;\n'
@@ -764,6 +766,14 @@ generate_atomic_table() {
 			if [ "$tcp_mode" = "tproxy" ] || [ "$udp_mode" = "tproxy" ]; then
 				printf '\t\tsocket transparent 1 meta mark set %s counter accept\n' "$PROXY_FWMARK"
 			fi
+
+			# L0.5 Fast-Path: never classify/mark TUN return traffic or reply-direction packets.
+			# Prevents return packets (daddr=LAN/local) from poisoning ct mark on active proxy flows
+			# and short-circuits 100% of download traffic in O(1).
+			if [ "$is_tun" -eq 1 ]; then
+				printf '\t\tiifname { "Meta", "utun", "tun0" } return\n'
+			fi
+			printf '\t\tct direction reply return\n'
 
 			# L1 Fast-Path: conntrack-cached direct bypass skips all CN sets on packet #2..N (O(1)).
 			if [ "$need_tun_bypass" -eq 1 ]; then
@@ -775,6 +785,8 @@ generate_atomic_table() {
 			[ -n "$fwmark_elements" ] && printf '\t\tmeta mark { %s } return\n' "$fwmark_elements"
 			# Port 53 is handled by dns_hijack in prerouting_nat; never steal it via tproxy.
 			printf '\t\tmeta l4proto { tcp, udp } th dport 53 return\n'
+			# Let DoT/DoQ (TCP/UDP 853) reach forward_guard for instant kernel-level reject.
+			bool_enabled "$leak_protect" && printf '\t\tmeta l4proto { tcp, udp } th dport 853 return\n'
 
 			! bool_enabled "$ipv4_proxy" && printf '\t\tmeta nfproto ipv4 return\n'
 			! bool_enabled "$ipv6_proxy" && printf '\t\tmeta nfproto ipv6 return\n'
@@ -845,7 +857,7 @@ generate_atomic_table() {
 			printf '\t}\n\n'
 		fi
 
-		# ── 3. LOCAL OUTPUT NAT (router's own outbound TCP in redirect mode, shares @clashoo_china) ──
+		# ── 3. LOCAL OUTPUT (router's own outbound in redirect or TUN mode, shares @clashoo_china) ──
 		if [ "$tcp_mode" = "redirect" ]; then
 			printf '\tchain output_nat {\n'
 			printf '\t\ttype nat hook output priority dstnat; policy accept;\n'
@@ -858,14 +870,43 @@ generate_atomic_table() {
 			else
 				printf '\t\tmeta nfproto ipv6 ip6 daddr { ::1/128, fc00::/7, fe80::/10, ff00::/8 } return\n'
 			fi
-			bool_enabled "$bypass_china" && printf '\t\tmeta nfproto ipv4 ip daddr @clashoo_china return\n'
-			bool_enabled "$bypass_china_ipv6" && printf '\t\tmeta nfproto ipv6 ip6 daddr @clashoo_china6 return\n'
+			# L2 Fast-Path: Fake-IP skips CN interval sets completely (O(1)).
 			if [ "$enhanced_mode" = "fake-ip" ]; then
 				bool_enabled "$ipv4_proxy" && printf '\t\tmeta nfproto ipv4 ip daddr %s tcp dport != 53 redirect to :%s\n' "$fake_ip_range" "$redir_port"
 				[ -n "$fake_ip_range6" ] && bool_enabled "$ipv6_proxy" && printf '\t\tmeta nfproto ipv6 ip6 daddr %s tcp dport != 53 redirect to :%s\n' "$fake_ip_range6" "$redir_port"
 			fi
+			bool_enabled "$bypass_china" && printf '\t\tmeta nfproto ipv4 ip daddr @clashoo_china return\n'
+			bool_enabled "$bypass_china_ipv6" && printf '\t\tmeta nfproto ipv6 ip6 daddr @clashoo_china6 return\n'
 			bool_enabled "$ipv4_proxy" && printf '\t\tmeta nfproto ipv4 meta l4proto tcp redirect to :%s\n' "$redir_port"
 			bool_enabled "$ipv6_proxy" && printf '\t\tmeta nfproto ipv6 meta l4proto tcp redirect to :%s\n' "$redir_port"
+			printf '\t}\n\n'
+		fi
+
+		# Router's own outbound bypass in TUN mode: routes local/CN traffic via ip rule 8998 (table main),
+		# skipping the Meta/utun device with O(1) conntrack caching on packet #2..N.
+		if [ "$need_tun_bypass" -eq 1 ]; then
+			printf '\tchain output_mangle {\n'
+			printf '\t\ttype route hook output priority mangle; policy accept;\n'
+			printf '\t\tct direction reply return\n'
+			printf '\t\tct mark %s meta mark set %s counter accept\n' "$bypass_mark" "$bypass_mark"
+			[ -n "$dnsmasq_uid" ] && printf '\t\tmeta skuid %s %s\n' "$dnsmasq_uid" "$bypass_action"
+			[ -n "$fwmark_elements" ] && printf '\t\tmeta mark { %s } return\n' "$fwmark_elements"
+			# Never bypass Fake-IP destinations; they must enter TUN to be resolved by the core.
+			if [ "$enhanced_mode" = "fake-ip" ]; then
+				bool_enabled "$ipv4_proxy" && printf '\t\tip daddr %s return\n' "$fake_ip_range"
+				[ -n "$fake_ip_range6" ] && bool_enabled "$ipv6_proxy" && printf '\t\tip6 daddr %s return\n' "$fake_ip_range6"
+			fi
+			render_common_bypasses "$fake_ip_range6" "$bypass_action"
+			bool_enabled "$bypass_china_ipv6" && printf '\t\tmeta nfproto ipv6 ip6 daddr @clashoo_china6 %s\n' "$bypass_action"
+			bool_enabled "$bypass_china" && printf '\t\tmeta nfproto ipv4 ip daddr @clashoo_china %s\n' "$bypass_action"
+			printf '\t}\n\n'
+
+			# Fix source IP when router-local sockets initially pick TUN's 198.18.0.1 before
+			# output_mangle reroutes them to table main via fwmark 0x163.
+			printf '\tchain postrouting_nat {\n'
+			printf '\t\ttype nat hook postrouting priority srcnat; policy accept;\n'
+			printf '\t\tmeta mark %s ip saddr 198.18.0.0/30 oifname != { "Meta", "utun", "tun0" } masquerade\n' "$bypass_mark"
+			printf '\t\tmeta mark %s ip6 saddr fdfe:dcba:9876::/126 oifname != { "Meta", "utun", "tun0" } masquerade\n' "$bypass_mark"
 			printf '\t}\n\n'
 		fi
 
@@ -898,9 +939,32 @@ generate_atomic_table() {
 	# Persist policy flags for route setup outside subshell
 	_GEN_NEED_TPROXY=0
 	[ "$tcp_mode" = "tproxy" ] || [ "$udp_mode" = "tproxy" ] && _GEN_NEED_TPROXY=1
+	_GEN_IS_TUN="$is_tun"
 	_GEN_NEED_TUN_BYPASS="$need_tun_bypass"
 	_GEN_IPV6_PROXY="$ipv6_proxy"
 	_GEN_DNSMASQ_UID="$dnsmasq_uid"
+}
+
+remove_fw4_tun_accept() {
+	local chain handle
+	nft list table inet fw4 >/dev/null 2>&1 || return 0
+	for chain in input forward; do
+		for handle in $(nft -a list chain inet fw4 "$chain" 2>/dev/null | awk '/"clashoo_tun"/{print $NF}'); do
+			nft delete rule inet fw4 "$chain" handle "$handle" >/dev/null 2>&1 || true
+		done
+	done
+}
+
+apply_fw4_tun_accept() {
+	remove_fw4_tun_accept
+	[ "${_GEN_IS_TUN:-0}" -eq 1 ] || return 0
+	nft list table inet fw4 >/dev/null 2>&1 || return 0
+	# OpenWrt fw4 drops/rejects traffic from unmanaged interfaces (Meta/utun/tun0) in input/forward,
+	# which breaks Mihomo mixed/system TUN TCP sockets and LAN->TUN forwarding. Insert targeted
+	# accept rules without restarting fw4 (0ms disruption) and remove them cleanly on stop.
+	nft insert rule inet fw4 input iifname '{ "Meta", "utun", "tun0" }' accept comment '"clashoo_tun"' >/dev/null 2>&1 || true
+	nft insert rule inet fw4 forward iifname '{ "Meta", "utun", "tun0" }' accept comment '"clashoo_tun"' >/dev/null 2>&1 || true
+	nft insert rule inet fw4 forward oifname '{ "Meta", "utun", "tun0" }' accept comment '"clashoo_tun"' >/dev/null 2>&1 || true
 }
 
 remove_policy_routes() {
@@ -966,11 +1030,13 @@ apply_rules() {
 	nft -c -f "$NFT_RULES" >/dev/null
 	apply_policy_routes
 	nft -f "$NFT_RULES"
+	apply_fw4_tun_accept
 	cleanup_legacy_fw4_includes
 }
 
 remove_rules() {
 	nft delete table inet "$NFT_TABLE" >/dev/null 2>&1 || true
+	remove_fw4_tun_accept
 	remove_policy_routes
 	rm -f "$NFT_RULES"
 	cleanup_legacy_fw4_includes
