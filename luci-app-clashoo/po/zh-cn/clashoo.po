@@ -1643,3 +1643,114 @@ msgstr "直连核心 DNS 接管"
 
 msgid "Route LAN port 53 directly to core DNS (skipping dnsmasq cache to prevent stale Fake-IP issues; local .lan queries forward back to dnsmasq)."
 msgstr "将局域网 53 端口直接转发给代理核心 DNS（跳过 dnsmasq 缓存避免 Fake-IP 错位，本地 .lan 查询自动回指 dnsmasq）。"
+
+msgid "Import Configuration"
+msgstr "导入配置"
+
+msgid "Upload YAML"
+msgstr "上传 YAML"
+
+msgid "Effective in TUN mode; Mixed is recommended."
+msgstr "TUN 模式下生效，推荐使用 Mixed。"
+
+msgid "Force QUIC traffic to fall back to TCP when video or downloads stall."
+msgstr "仅在视频或下载卡顿时开启，强制 QUIC 回落到 TCP。"
+
+msgid "Force overseas DNS and UDP fallback through proxy rules and block DoT/DoQ 853."
+msgstr "境外 DNS 与无 UDP 节点回落走代理拦截并阻断 DoT/DoQ 853，防止 DNS 与 WebRTC 泄露。"
+
+msgid "Run core with imported config verbatim without Clashoo firewall/DNS takeover."
+msgstr "仅按导入配置运行内核，不接管防火墙与 DNS。"
+
+msgid "Switch Url-test and Load-balance groups to Smart automatically."
+msgstr "自动将测速与负载均衡组切换为 Smart 策略组。"
+
+msgid "<1 lowers priority, >1 raises priority; leave blank to disable."
+msgstr "<1 降低优先级，>1 提高优先级；留空则不注入。"
+
+msgid "Force a domain or IP to Direct or Proxy (takes priority over subscription rules)."
+msgstr "强制指定域名或 IP 直连/代理，优先级高于订阅规则。"
+
+msgid "Domain suffix"
+msgstr "域名后缀"
+
+msgid "Exact domain"
+msgstr "完整域名"
+
+msgid "Domain keyword"
+msgstr "域名关键词"
+
+msgid "Send LAN port 53 straight to core DNS; .lan queries still resolve via dnsmasq."
+msgstr "局域网 53 端口直连核心 DNS，本地 .lan 查询自动回指 dnsmasq。"
+
+msgid "Blocklist (default)"
+msgstr "黑名单（默认）"
+
+msgid "Rule mode"
+msgstr "规则模式"
+
+msgid "Domains matching the filter return real IPs instead of Fake-IP."
+msgstr "命中过滤列表的域名直接返回真实 IP。"
+
+msgid "Plain IP DNS used to resolve DoH/DoT/DoQ hostnames."
+msgstr "用于解析 DoH/DoT/DoQ 域名的纯 IP DNS。"
+
+msgid "Resolve overseas domains through proxy rules to avoid DNS pollution."
+msgstr "境外域名按分流规则走代理解析，避免 DNS 污染。"
+
+msgid "Loopback DNS Compatibility"
+msgstr "回环 DNS 兼容"
+
+msgid "Rewrite loopback proxy-server resolvers in imported configs to avoid DNS loops."
+msgstr "自动替换导入配置中指向本机监听端口的节点解析器，避免死循环。"
+
+msgid "In Fake-IP mode, Overseas Encrypted DNS (fallback) is skipped and only takes effect in Redir-Host mode."
+msgstr "Fake-IP 模式下国外加密 DNS（fallback）不生效，仅在 Redir-Host 模式下作为备用解析器。"
+
+msgid "Enter full DNS URLs such as https://dns.alidns.com/dns-query, tls://1.1.1.1:853, or udp://223.5.5.5."
+msgstr "支持直接填写完整地址，如 https://dns.alidns.com/dns-query、tls://1.1.1.1:853 或 udp://223.5.5.5。"
+
+msgid "Overseas Encrypted DNS (Redir-Host only)"
+msgstr "国外加密 DNS（仅 Redir-Host）"
+
+msgid "Direct sing-box JSON subscription URL."
+msgstr "适用于直接返回 sing-box JSON 的订阅链接。"
+
+msgid "Convert YAML subscriptions to sing-box JSON locally (or via fallback converter)."
+msgstr "优先在路由器本机将 YAML 订阅转换为 sing-box JSON。"
+
+msgid "Offline"
+msgstr "离线"
+
+msgid "Timeout"
+msgstr "超时"
+
+msgid "DNS Mode"
+msgstr "DNS 模式"
+
+msgid "Check and update Clashoo packages, cores, and Geo data."
+msgstr "检查并更新 Clashoo 插件、内核与地理规则库。"
+
+msgid "Export or restore configuration and subscriptions (excludes cores; keep backup files private)."
+msgstr "导出或还原配置与订阅（不含内核；备份含节点凭据请妥善保管）。"
+
+msgid "Core & Dashboard"
+msgstr "核心与面板"
+
+msgid "Core Channel"
+msgstr "内核通道"
+
+msgid "GitHub Mirror Prefix"
+msgstr "GitHub 加速前缀"
+
+msgid "Optional acceleration prefix ending with /, blank uses built-in mirrors."
+msgstr "选填以 / 结尾的加速前缀，留空使用内置镜像源。"
+
+msgid "Improve streaming domain detection and routing stability."
+msgstr "提升流媒体域名识别与分流稳定性。"
+
+msgid "Matched top to bottom; unmatched devices use DNS takeover and proxy."
+msgstr "按从上到下顺序匹配，未命中的设备默认接管 DNS 并走代理。"
+
+msgid "Update China IP list and GeoIP / GeoSite databases."
+msgstr "自动更新大陆直连 IP 段与 GeoIP / GeoSite 数据库。"

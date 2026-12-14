@@ -93,7 +93,8 @@ var CSS = [
   '.cl-sub-schedule-row .btn,.cl-sub-schedule-row .cbi-button{height:30px!important;min-height:30px!important;box-sizing:border-box!important;padding:3px 10px!important;line-height:22px!important}',
   '.cl-sub-schedule-row :disabled{cursor:not-allowed;opacity:.62}',
   '.cl-section-toggle{font-size:12px;cursor:pointer;flex-shrink:0;margin-left:auto}',
-  '.cl-collapsible.cl-closed>*:not(h3){display:none!important}',
+  '.cl-collapsible.cl-closed>*:not(h3):not(h4){display:none!important}',
+  '.cl-config-page .cbi-section-table .cbi-input-text,.cl-config-page .cbi-section-table select{min-width:120px}',
   /* 折叠标题：通过 .clashoo-section-header wrapper class 上色，不裸改 LuCI 默认 h3 样式 */
   '.clashoo-section-header{display:flex!important;align-items:center;gap:8px;position:relative}',
   '.clashoo-section-header::before{content:"";flex:0 0 3px;width:3px;height:14px;border-radius:2px;background:var(--primary-color,var(--cl-primary,#007aff))}',
@@ -118,7 +119,7 @@ var CSS = [
   '.cl-active-badge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;background:rgba(var(--primary-rgb,0,122,255),.12);color:var(--cl-primary)}',
   '.cl-hint{font-size:11px;opacity:.45;margin-left:auto}',
   /* hide auto-generated section IDs in TypedSection */
-  '.cbi-section-table-titles .cbi-section-table-cell:first-child{display:none}',
+  '.cl-config-page .cbi-section-table .cbi-section-table-titles .cbi-section-table-cell{font-size:12px;font-weight:600;opacity:.72}',
   '.cbi-section-table-row .cbi-section-table-cell:first-child{display:none}',
   '.cl-mode-tabs{display:inline-flex;gap:4px;margin:6px 0}',
   '.cl-mode-tab-active{font-weight:700}',
@@ -851,13 +852,15 @@ return view.extend({
       var used = (parseInt(sub.sub_upload) || 0) + (parseInt(sub.sub_download) || 0);
       var trafficEl = renderTrafficBar(used, sub.sub_total);
       var expireEl  = renderExpire(sub.sub_expire);
+      var metaChildren = [
+        E('div', { 'class': 'cl-file-name' }, nameNodes),
+        E('div', { 'class': 'cl-file-size' }, safeText(sub.size))
+      ];
+      if (trafficEl) metaChildren.push(trafficEl);
+      if (expireEl) metaChildren.push(expireEl);
 
       return E('div', { 'class': 'cl-file-item' + (sub.active ? ' is-active' : '') }, [
-        E('div', { 'class': 'cl-file-meta' }, [
-          E('div', { 'class': 'cl-file-name' }, nameNodes),
-          E('div', { 'class': 'cl-file-size' }, safeText(sub.size)),
-          trafficEl, expireEl
-        ]),
+        E('div', { 'class': 'cl-file-meta' }, metaChildren),
         E('div', { 'class': 'cl-file-actions' }, [
           E('button', {
             'class': 'btn cbi-button cl-btn-sm cl-btn-update-sub',
@@ -1270,70 +1273,64 @@ return view.extend({
     var tplCards = tplOnlyFiles.map(function(f){ return makeOtherCards([f], '3')[0]; });
     var genCards = (upFiles || []).map(function(f){ return makeOtherCards([f], '2')[0]; })
       .concat(genCustomFiles.map(function(f){ return makeOtherCards([f], '3')[0]; }));
+    var allConfigCards = subCards.concat(genCards).concat(tplCards);
 
-    var tplListBox = tplCards.length ? E('div', { 'class': 'cl-section cl-card' }, [
-      E("h4", {}, _("Template Selection")),
-      E('div', { 'class': 'cl-fixed-600' }, [
-        E('div', { 'class': 'cl-file-list' }, tplCards)
+    var rwBody = E('div', { 'class': 'cl-form-wrap cl-rewrite-wrap cl-fixed-600' }, [
+      E('div', { 'class': 'cl-rewrite-group cl-rewrite-group-template' }, [
+        E('div', { 'class': 'cl-rewrite-group-title' }, _("Template Selection")),
+        E('div', { 'class': 'cl-mode-tabs' }, [tabLocal, tabRemote]),
+        localPanel,
+        remotePanel
+      ]),
+      E('div', { 'class': 'cl-rw-divider' }),
+      E('div', { 'class': 'cl-rewrite-group cl-rewrite-group-input' }, [
+        E('div', { 'class': 'cl-rewrite-group-title' }, _("Information Input")),
+        outNameIn,
+        pairsBox,
+        E('div', { 'class': 'cl-actions cl-rewrite-actions' }, [
+          E('button', { 'class': 'btn cbi-button cl-btn-sm', click: function(){ rwApply(false); } }, _("Generate Configuration")),
+          E('button', { 'class': 'btn cbi-button-action cl-btn-sm cl-btn-generate-switch', click: function(){ rwApply(true); } }, _("Apply Configuration"))
+        ])
       ])
-    ]) : null;
-
-    var genListBox = genCards.length ? E('div', { 'class': 'cl-section cl-card' }, [
-      E('h4', {}, _("Other Configuration Files (upload / overwrite output)")),
-      E('div', { 'class': 'cl-fixed-600' }, [
-        E('div', { 'class': 'cl-file-list' }, genCards)
-      ])
-    ]) : null;
+    ]);
+    var rwCard = E('div', { 'class': 'cl-section cl-card cl-collapsible cl-closed' });
+    var rwToggle = E('button', {
+      'class': 'btn cbi-button cl-section-toggle',
+      click: function (ev) {
+        ev.preventDefault();
+        rwCard.classList.toggle('cl-closed');
+        rwToggle.textContent = rwCard.classList.contains('cl-closed') ? _("Expand") : _("Collapse");
+      }
+    }, _("Expand"));
+    rwCard.appendChild(E('h4', { 'class': 'clashoo-section-header' }, [_("Overwrite Settings"), rwToggle]));
+    rwCard.appendChild(rwBody);
 
     var sections = [
       E('div', { 'class': 'cl-section cl-card' }, [
-        E('h4', {}, _("Subscription URL")),
-        E('div', { 'class': 'cl-form-wrap cl-fixed-600' }, [urlInput, nameInput, uaPicker.wrap, dlBtn, dlStatusEl])
+        E('h4', {}, _("Import Configuration")),
+        uploadInput,
+        E('div', { 'class': 'cl-form-wrap cl-fixed-600' }, [
+          urlInput, nameInput, uaPicker.wrap,
+          E('div', { 'class': 'cl-actions', style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, [
+            dlBtn,
+            E('button', {
+              'class': 'btn cbi-button cl-btn-sm cl-btn-upload-config',
+              click: function () { document.getElementById('cl-upload-input').click(); }
+            }, _("Upload YAML"))
+          ]),
+          dlStatusEl
+        ])
       ]),
       E('div', { 'class': 'cl-section cl-card' }, [
-        E('h4', {}, _("Downloaded Subscriptions")),
+        E('h4', {}, _("Configuration Files")),
         buildSubscriptionSchedule(uiData, subscriptionUpdateStatus),
-        subs.length ? E('div', { 'class': 'cl-fixed-600' }, [
-          E('div', { 'class': 'cl-file-list' }, subCards)
+        allConfigCards.length ? E('div', { 'class': 'cl-fixed-600' }, [
+          E('div', { 'class': 'cl-file-list' }, allConfigCards)
         ])
           : E('p', { style: 'opacity:.5;font-size:13px' }, _("No subscriptions"))
       ]),
-      E('div', { 'class': 'cl-section cl-card' }, [
-        E('h4', {}, _("Upload Configuration File")),
-        uploadInput,
-        E('button', {
-          'class': 'btn cbi-button cl-btn-sm cl-btn-upload-config',
-          click: function () { document.getElementById('cl-upload-input').click(); }
-        }, _("Select YAML file to upload"))
-      ])
+      rwCard
     ];
-
-    if (genListBox) sections.push(genListBox);
-    if (tplListBox) sections.push(tplListBox);
-
-      sections.push(
-      E('div', { 'class': 'cl-section cl-card' }, [
-        E('h4', {}, _("Overwrite Settings")),
-        E('div', { 'class': 'cl-form-wrap cl-rewrite-wrap cl-fixed-600' }, [
-          E('div', { 'class': 'cl-rewrite-group cl-rewrite-group-template' }, [
-            E('div', { 'class': 'cl-rewrite-group-title' }, _("Template Selection")),
-            E('div', { 'class': 'cl-mode-tabs' }, [tabLocal, tabRemote]),
-            localPanel,
-            remotePanel
-          ]),
-          E('div', { 'class': 'cl-rw-divider' }),
-          E('div', { 'class': 'cl-rewrite-group cl-rewrite-group-input' }, [
-            E('div', { 'class': 'cl-rewrite-group-title' }, _("Information Input")),
-            outNameIn,
-            pairsBox,
-            E('div', { 'class': 'cl-actions cl-rewrite-actions' }, [
-              E('button', { 'class': 'btn cbi-button cl-btn-sm', click: function(){ rwApply(false); } }, _("Generate Configuration")),
-              E('button', { 'class': 'btn cbi-button-action cl-btn-sm cl-btn-generate-switch', click: function(){ rwApply(true); } }, _("Apply Configuration"))
-            ])
-          ])
-        ])
-      ])
-    );
 
     return sections.filter(function (n) { return n !== null && n !== undefined; });
   },
@@ -1341,6 +1338,10 @@ return view.extend({
   _buildProxyForm: function (container) {
     var m = new form.Map('clashoo', '', '');
     var s, o;
+    var curCoreType = String(uci.get('clashoo', 'config', 'core_type') || 'mihomo').toLowerCase();
+    var curDcore = String(uci.get('clashoo', 'config', 'dcore') || '2');
+    var isSmartCore = (curCoreType === 'smart' || curDcore === '1');
+    var isSingboxCore = (curCoreType === 'singbox');
 
     s = m.section(form.NamedSection, 'config', 'clashoo', _("Transparent Proxy"));
     s.addremove = false;
@@ -1349,22 +1350,22 @@ return view.extend({
     o = s.option(form.ListValue, 'udp_mode', _("UDP Mode"));
     o.value('tun', 'TUN'); o.value('tproxy', 'TPROXY'); o.value('off', _("Off"));
     o = s.option(form.ListValue, 'stack', _("TUN Network Stack"));
-    o.value('system', 'System'); o.value('gvisor', 'gVisor'); o.value('mixed', 'Mixed'); o.value('mips', 'Mips');
-    o.description = _("TUN stack is used when either TCP or UDP mode is TUN. System: kernel stack. gVisor / Mixed: userspace stack, needs a core built with <code>with_gvisor</code>. Mips: mihomo's own userspace stack (metacubex/mipstack), always available — pick it when gVisor is not in the core.");
+    o.value('mixed', 'Mixed'); o.value('system', 'System'); o.value('gvisor', 'gVisor');
+    if (!isSingboxCore) o.value('mips', 'Mips');
+    o.depends('tcp_mode', 'tun');
+    o.depends('udp_mode', 'tun');
+    o.description = _("Effective in TUN mode; Mixed is recommended.");
     o = s.option(form.Flag, 'disable_quic_gso', _("Disable QUIC GSO"));
     o = s.option(form.Flag, 'block_quic', _("Block QUIC"));
-    o.description = _("Reject proxied UDP 443 so some apps fall back to TCP. Try only when downloads or video stall.");
+    o.description = _("Force QUIC traffic to fall back to TCP when video or downloads stall.");
     o = s.option(form.Flag, 'ipv4_dns_hijack', _("IPv4 DNS Hijack"));
     o = s.option(form.Flag, 'ipv6_dns_hijack', _("IPv6 DNS Hijack"));
-    o.description = _("Intercept IPv6 DNS traffic to prevent devices with hard-coded DNS from bypassing the traffic.");
     o = s.option(form.Flag, 'ipv4_proxy',      _("IPv4 Proxy"));
     o = s.option(form.Flag, 'ipv6_proxy',      _("IPv6 Proxy"));
     o = s.option(form.Flag, 'dns_leak_protect', _("Prevent DNS Leaks"));
-    o.description = _("Regular domains use overseas DNS only and follow proxy rules; DoT/DoQ is blocked. Takes effect after restart.<br>") +
-                    _("<strong>Warning:</strong> IPv6 resolution is also disabled when IPv6 Proxy is off, to keep the real address from leaking.");
+    o.description = _("Force overseas DNS and UDP fallback through proxy rules and block DoT/DoQ 853.");
     o = s.option(form.Flag, 'core_only', _("Core Only (advanced)"));
-    o.description = _("Run only the core with your imported configuration, without taking over firewall / DNS / routing. Compatible with nikki, OpenClash, momo and homeproxy configurations.<br>") +
-                    _("<strong>Prerequisite:</strong> The configuration must include transparent proxying (TUN auto-route or TProxy inbound). Takes effect after restart.");
+    o.description = _("Run core with imported config verbatim without Clashoo firewall/DNS takeover.");
 
     s = m.section(form.NamedSection, 'config', 'clashoo', _("Port Settings"));
     s.addremove = false;
@@ -1375,67 +1376,59 @@ return view.extend({
     o = s.option(form.Value, 'redir_port',  _("Redirect Port"));
     o = s.option(form.Value, 'tproxy_port', _("TPROXY Port"));
 
-    s = m.section(form.NamedSection, 'config', 'clashoo', _("Smart Policy Settings"));
-    s.addremove = false;
+    if (isSmartCore) {
+      s = m.section(form.NamedSection, 'config', 'clashoo', _("Smart Policy Settings"));
+      s.addremove = false;
 
-    o = s.option(form.Flag,  'smart_auto_switch', _("Smart Policy Auto Switch"));
-    o.description = _("Automatically switch Url-test and Load-balance policy groups to Smart policy groups");
+      o = s.option(form.Flag,  'smart_auto_switch', _("Smart Policy Auto Switch"));
+      o.description = _("Switch Url-test and Load-balance groups to Smart automatically.");
 
-    o = s.option(form.Value, 'smart_policy_priority', _("Policy Priority (weight bonus)"));
-    o.default = 'Premium:0.9;SG:1.3';
-    o.placeholder = 'Premium:0.9;SG:1.3';
-    o.rmempty = true;
-    o.description = _("Node weight bonus. <1 means lower priority, >1 means higher priority. Modify as needed; leave blank to skip policy-priority injection.");
+      o = s.option(form.Value, 'smart_policy_priority', _("Policy Priority (weight bonus)"));
+      o.default = 'Premium:0.9;SG:1.3';
+      o.placeholder = 'Premium:0.9;SG:1.3';
+      o.rmempty = true;
+      o.description = _("<1 lowers priority, >1 raises priority; leave blank to disable.");
 
-    o = s.option(form.Flag,  'smart_prefer_asn', _("ASN Priority"));
-    o.description = _("Force ASN lookup and prefer target ASN information when selecting nodes for a more stable experience");
+      o = s.option(form.Flag,  'smart_prefer_asn', _("ASN Priority"));
+      o = s.option(form.Flag,  'smart_uselightgbm', _("Enable LightGBM Model"));
+      o = s.option(form.Flag,  'smart_collectdata', _("Collect Training Data"));
 
-    o = s.option(form.Flag,  'smart_uselightgbm', _("Enable LightGBM Model"));
-    o.description = _("Use LightGBM model to predict weights");
+      o = s.option(form.Value, 'smart_collect_size', _("Training Data Size"));
+      o.datatype = 'uinteger';
+      o.placeholder = '100';
 
-    o = s.option(form.Flag,  'smart_collectdata', _("Collect Training Data"));
-    o.description = _("Collect node latency data for LightGBM model training");
+      o = s.option(form.Value, 'smart_collect_rate', _("Sample Rate"));
+      o.datatype = 'uinteger';
+      o.placeholder = '1';
 
-    o = s.option(form.Value, 'smart_collect_size', _("Training Data Size"));
-    o.datatype = 'uinteger';
-    o.placeholder = '100';
-    o.description = _("smart-collector-size, maximum retained training samples, default 100");
+      o = s.option(form.Flag,  'smart_lgbm_auto_update', _("Auto Update Model"));
 
-    o = s.option(form.Value, 'smart_collect_rate', _("Sample Rate"));
-    o.datatype = 'uinteger';
-    o.placeholder = '1';
-    o.description = _("sample-rate, 1 = sample every latency test; increase to reduce sampling frequency");
+      o = s.option(form.Value, 'smart_lgbm_update_interval', _("Update interval (hours)"));
+      o.datatype = 'uinteger';
+      o.placeholder = '72';
 
-    o = s.option(form.Flag,  'smart_lgbm_auto_update', _("Auto Update Model"));
+      o = s.option(form.Value, 'smart_lgbm_url', _("Model Download URL"));
+      o.placeholder = 'https://github.com/vernesong/mihomo/releases/download/LightGBM-Model/Model.bin';
+      o.rmempty = true;
+    }
 
-    o = s.option(form.Value, 'smart_lgbm_update_interval', _("Update interval (hours)"));
-    o.datatype = 'uinteger';
-    o.placeholder = '72';
-    o.description = _("Period for automatically fetching a new model; also controls the cron trigger frequency, default 72 hours");
-
-    o = s.option(form.Value, 'smart_lgbm_url', _("Model Download URL"));
-    o.placeholder = 'https://github.com/vernesong/mihomo/releases/download/LightGBM-Model/Model.bin';
-    o.rmempty = true;
-    o.description = _("LightGBM model file download URL; leave blank to use the default official URL");
-
-    var sa = m.section(form.TypedSection, 'authentication', _("Proxy Authentication"));
+    var sa = m.section(form.TableSection, 'authentication', _("Proxy Authentication"));
     sa.anonymous = true; sa.addremove = true;
     o = sa.option(form.Value, 'username', _("Username"));
     o = sa.option(form.Value, 'password', _("Password"));
+    o.password = true;
 
-    var sr = m.section(form.TypedSection, 'addtype', _("Custom Routing Rules"),
-      _("Correct routing by forcing a domain or IP to Direct or Proxy. These rules take priority over subscription rules and apply to both mihomo and sing-box."));
+    var sr = m.section(form.TableSection, 'addtype', _("Custom Routing Rules"),
+      _("Force a domain or IP to Direct or Proxy (takes priority over subscription rules)."));
     sr.anonymous = true; sr.addremove = true;
     o = sr.option(form.Value, 'ipaaddr', _("Domain / IP"));
-    /* allow empty so the default placeholder row never blocks saving other settings;
-       empty rule rows are pruned on save (pruneEmptyAddtype) instead of erroring */
     o.rmempty = true;
     o.placeholder = _("example.com or 1.2.3.0/24");
     o = sr.option(form.ListValue, 'type', _("Type"));
-    o.value('DOMAIN-SUFFIX', _("Domain suffix (e.g. google.com)"));
-    o.value('DOMAIN', _("Exact domain (e.g. www.google.com)"));
-    o.value('DOMAIN-KEYWORD', _("Domain keyword (e.g. youtube)"));
-    o.value('IP-CIDR', _("IP / CIDR (e.g. 8.8.8.8/32)"));
+    o.value('DOMAIN-SUFFIX', _("Domain suffix"));
+    o.value('DOMAIN', _("Exact domain"));
+    o.value('DOMAIN-KEYWORD', _("Domain keyword"));
+    o.value('IP-CIDR', 'IP / CIDR');
     o.default = 'DOMAIN-SUFFIX';
     o = sr.option(form.ListValue, 'pgroup', _("Target"));
     o.value('DIRECT', _("Direct"));
@@ -1443,35 +1436,35 @@ return view.extend({
     o.default = 'DIRECT';
     o = sr.option(form.Flag, 'res', 'no-resolve');
     o.depends('type', 'IP-CIDR');
-    o.description = _("IP rules do not trigger DNS resolution");
 
     m.render().then(function (node) {
       decorateControlWraps(node);
       container.appendChild(node);
 
-      // Smart section action buttons
-      var sections = node.querySelectorAll('.cbi-section');
-      var smartSec;
-      for (var i = 0; i < sections.length; i++) {
-        var h3 = sections[i].querySelector('h3');
-        if (h3 && h3.textContent.indexOf('Smart') >= 0) { smartSec = sections[i]; break; }
-      }
-      if (smartSec) {
-        var flushBtn = E('button', { 'class': 'btn cbi-button', 'click': function () {
-          flushBtn.disabled = true;
-          callSmartFlushCache().then(function (res) {
-            flushBtn.disabled = false;
-            ui.addNotification(null, E('p', (res && res.success) ? _("Smart cache cleared") : _("Cleanup failed (mihomo may not be running)")));
-          }).catch(function () { flushBtn.disabled = false; });
-        }}, _("Clear"));
-        smartSec.appendChild(E('div', { 'class': 'cbi-value' }, [
-          E('label', { 'class': 'cbi-value-title' }, _("Clear Smart Cache")),
-          E('div', { 'class': 'cbi-value-field' }, [flushBtn])
-        ]));
+      if (isSmartCore) {
+        var sections = node.querySelectorAll('.cbi-section');
+        var smartSec;
+        for (var i = 0; i < sections.length; i++) {
+          var h3 = sections[i].querySelector('h3');
+          if (h3 && h3.textContent.indexOf('Smart') >= 0) { smartSec = sections[i]; break; }
+        }
+        if (smartSec) {
+          var flushBtn = E('button', { 'class': 'btn cbi-button', 'click': function () {
+            flushBtn.disabled = true;
+            callSmartFlushCache().then(function (res) {
+              flushBtn.disabled = false;
+              ui.addNotification(null, E('p', (res && res.success) ? _("Smart cache cleared") : _("Cleanup failed (mihomo may not be running)")));
+            }).catch(function () { flushBtn.disabled = false; });
+          }}, _("Clear"));
+          smartSec.appendChild(E('div', { 'class': 'cbi-value' }, [
+            E('label', { 'class': 'cbi-value-title' }, _("Clear Smart Cache")),
+            E('div', { 'class': 'cbi-value-field' }, [flushBtn])
+          ]));
+        }
       }
       makeSectionCollapsible(node, _("Transparent Proxy"), true);
-      makeSectionCollapsible(node, _("Port Settings"), true);
-      makeSectionCollapsible(node, _("Smart Policy Settings"), false);
+      makeSectionCollapsible(node, _("Port Settings"), false);
+      if (isSmartCore) makeSectionCollapsible(node, _("Smart Policy Settings"), true);
       makeSectionCollapsible(node, _("Proxy Authentication"), false);
       makeSectionCollapsible(node, _("Custom Routing Rules"), false);
 
@@ -1565,50 +1558,54 @@ return view.extend({
 
     s = m.section(form.NamedSection, 'config', 'clashoo', _("Advanced DNS"));
     s.addremove = false;
+    var isSingboxDns = String(uci.get('clashoo', 'config', 'core_type') || 'mihomo').toLowerCase() === 'singbox';
     o = s.option(form.Flag,        'dns_direct_hijack', _("Direct Core DNS Hijack"));
     o.default = '1';
-    o.description = _("Route LAN port 53 directly to core DNS (skipping dnsmasq cache to prevent stale Fake-IP issues; local .lan queries forward back to dnsmasq).");
+    o.description = _("Send LAN port 53 straight to core DNS; .lan queries still resolve via dnsmasq.");
     o.depends('enable_dns', '1');
     o = s.option(form.Flag,        'dnsforwader',       _("Force DNS Forwarding"));
     o.depends('enable_dns', '1');
     o = s.option(form.ListValue,   'fake_ip_filter_mode', _("Fake-IP Filter Mode"));
-    o.value('blacklist', _("Blocklist (listed items use real IP, default)"));
-    o.value('whitelist', _("Allowlist (only listed items use fake-IP)"));
-    o.value('rule',      _("Rule mode (same syntax as rules)"));
+    o.value('blacklist', _("Blocklist (default)"));
+    o.value('whitelist', _("Allowlist"));
+    o.value('rule',      _("Rule mode"));
     o.default = 'blacklist';
     o.depends('enhanced_mode', 'fake-ip');
 
     o = s.option(form.DynamicList, 'fake_ip_filter',    _("Fake-IP Filter Domains"));
-    o.placeholder = '+.lan / geosite:cn / RULE-SET,cn_domain,real-ip';
-    o.description = _(`Blocklist (default): listed domains get a real IP — <code>+.lan</code>, <code>rule-set:cn_domain</code>, <code>geosite:cn</code>.<br>
-Allowlist: only listed domains get fake-IP.<br>
-Rule mode: every entry needs a <code>fake-ip</code> / <code>real-ip</code> action; Clashoo adds <code>real-ip</code> for you.`);
+    o.placeholder = '+.lan / rule-set:cn_domain / geosite:cn';
+    o.description = _("Domains matching the filter return real IPs instead of Fake-IP.");
     o.depends('enhanced_mode', 'fake-ip');
     o.remove = function () {};
     o = s.option(form.DynamicList, 'default_nameserver', 'Bootstrap DNS');
     o.placeholder = '223.5.5.5';
-    o.description = _("Used to resolve DoH/DoT/DoQ server domains; plain IP DNS is recommended.");
+    o.description = _("Plain IP DNS used to resolve DoH/DoT/DoQ hostnames.");
     o = s.option(form.Flag, 'dns_respect_rules', _("DNS Respect Rules"));
     o.default = '1';
-    o.description = _("DNS queries follow the routing rules, so overseas domains resolve through the proxy instead of a polluted result. Requires proxy-server-nameserver.");
-    o = s.option(form.Flag, 'dns_loopback_compat', _("OpenClash/Nikki Loopback DNS Compatibility"));
+    o.description = _("Resolve overseas domains through proxy rules to avoid DNS pollution.");
+    o = s.option(form.Flag, 'dns_loopback_compat', _("Loopback DNS Compatibility"));
     o.default = '0';
-    o.description = _("Optional compatibility for normal managed mode. At runtime, replace only proxy node resolvers that point back to the imported configuration's own DNS listener with the proxy-server-nameserver setting. Core Only mode stays verbatim; the source configuration and unrelated local DNS services remain unchanged.");
+    o.description = _("Rewrite loopback proxy-server resolvers in imported configs to avoid DNS loops.");
     o.depends('enable_dns', '1');
     o = s.option(form.Value, 'dns_ecs', _("ECS Client Subnet"));
     o.placeholder = _("Recommended blank");
-    o.description = _("mihomo writes the ecs parameter to DNS URLs; sing-box writes dns.client_subnet. Leave empty to skip.");
     o.rmempty = true;
     o = s.option(form.Flag, 'fallback_filter_geoip', _("Fallback GeoIP Filter"));
     o.default = '0';
-    o.description = _("Requires MMDB. If enabled while the local GeoIP database is missing, the core may fail to start. Usually not needed.");
+    o.depends('enhanced_mode', 'redir-host');
     o = s.option(form.DynamicList, 'fallback_filter_ipcidr', 'Fallback IP CIDR');
     o.placeholder = '240.0.0.0/4';
-    o = s.option(form.Flag, 'singbox_independent_cache', _("sing-box Independent DNS Cache"));
-    o.default = '0';
-    o.description = _("When enabled, direct / proxy / fallback roles each use an independent DNS cache. Useful when the same domain needs different resolver chains by routing. Usually not needed.");
+    o.depends('enhanced_mode', 'redir-host');
+    if (isSingboxDns) {
+      o = s.option(form.Flag, 'singbox_independent_cache', _("sing-box Independent DNS Cache"));
+      o.default = '0';
+    }
 
-    s = m.section(form.TypedSection, 'dnsservers', _("Upstream DNS"));
+    var dnsFakeIpMode = (uci.get('clashoo', 'config', 'enhanced_mode') || 'fake-ip') === 'fake-ip';
+    s = m.section(form.TableSection, 'dnsservers', _("Upstream DNS"),
+      dnsFakeIpMode
+        ? _("In Fake-IP mode, Overseas Encrypted DNS (fallback) is skipped and only takes effect in Redir-Host mode.")
+        : _("Enter full DNS URLs such as https://dns.alidns.com/dns-query, tls://1.1.1.1:853, or udp://223.5.5.5."));
     s.addremove = true; s.anonymous = true;
     o = s.option(form.Flag, 'enabled', _("Enable"));
     o.default = '1';
@@ -1616,30 +1613,29 @@ Rule mode: every entry needs a <code>fake-ip</code> / <code>real-ip</code> actio
     o.value('nameserver', _("Domestic Upstream DNS"));
     o.value('direct-nameserver', _("Direct Domain Resolver"));
     o.value('proxy-server-nameserver', _("Proxy Node Domain Resolver"));
-    /* fake-ip 先返回合成地址，fallback 这一角色会被 mixin 跳过，界面上要说清 */
-    var dnsFakeIpMode = (uci.get('clashoo', 'config', 'enhanced_mode') || 'fake-ip') === 'fake-ip';
-    o.value('fallback', dnsFakeIpMode
-      ? _("Overseas Encrypted DNS (no effect in fake-ip mode)")
-      : _("Overseas Encrypted DNS"));
+    o.value('fallback', dnsFakeIpMode ? _("Overseas Encrypted DNS (Redir-Host only)") : _("Overseas Encrypted DNS"));
     o.default = 'nameserver';
-    o.description = dnsFakeIpMode
-      ? _("Currently fake-ip: this role is skipped, the entry is saved but not used. Switch to redir-host to make it a secondary resolver.")
-      : _("redir-host mode: used as a secondary encrypted resolver.");
-    o = s.option(form.Value,     'ser_address', _("DNS Address"));
-    o.placeholder = 'https://dns.alidns.com/dns-query / https://doh.pub/dns-query';
-    o = s.option(form.ListValue, 'protocol',    _("Protocol"));
-    o.value('none', _("Full URL / no protocol prefix"));
-    o.value('udp://', 'UDP');
-    o.value('tcp://', 'TCP');
-    o.value('tls://', 'DoT / TLS');
-    o.value('https://', 'DoH / HTTPS');
-    o.value('quic://', 'DoQ / QUIC');
-    o.default = 'none';
-    o = s.option(form.Value, 'ser_port', _("Port"));
-    o.placeholder = '853 / 784';
-    o.rmempty = true;
+    o = s.option(form.Value, 'ser_address', _("DNS Address"));
+    o.placeholder = 'https://dns.alidns.com/dns-query';
+    o.cfgvalue = function (section_id) {
+      var addr = String(uci.get('clashoo', section_id, 'ser_address') || '').trim();
+      var proto = String(uci.get('clashoo', section_id, 'protocol') || '').trim();
+      var port = String(uci.get('clashoo', section_id, 'ser_port') || '').trim();
+      if (!addr) return '';
+      if (addr.indexOf('://') === -1 && proto && proto !== 'none')
+        addr = proto + addr;
+      if (port && !/:\d+(?:\/|$)/.test(addr))
+        addr = addr + ':' + port;
+      return addr;
+    };
+    o.write = function (section_id, value) {
+      var v = String(value || '').trim();
+      uci.set('clashoo', section_id, 'ser_address', v);
+      uci.set('clashoo', section_id, 'protocol', 'none');
+      uci.unset('clashoo', section_id, 'ser_port');
+    };
 
-    s = m.section(form.TypedSection, 'dns_policy', _("DNS Policy"));
+    s = m.section(form.TableSection, 'dns_policy', _("DNS Policy"));
     s.addremove = true; s.anonymous = true;
     o = s.option(form.Flag, 'enabled', _("Enable"));
     o.default = '1';
@@ -1648,10 +1644,9 @@ Rule mode: every entry needs a <code>fake-ip</code> / <code>real-ip</code> actio
     o.value('proxy-server-nameserver-policy', _("Proxy Domain Split DNS"));
     o.default = 'nameserver-policy';
     o = s.option(form.Value, 'matcher', _("Match Rule"));
-    o.placeholder = 'geosite:cn / domain:example.com / domain-suffix:google.com';
+    o.placeholder = 'geosite:cn';
     o = s.option(form.DynamicList, 'nameserver', _("Use DNS"));
-    o.placeholder = 'udp://223.5.5.5';
-    o.description = _("Example: geosite:cn uses https://dns.alidns.com/dns-query; geosite:geolocation-!cn uses https://cloudflare-dns.com/dns-query.");
+    o.placeholder = 'https://dns.alidns.com/dns-query';
 
     m.render().then(function (node) {
       decorateControlWraps(node);
@@ -1684,7 +1679,8 @@ Rule mode: every entry needs a <code>fake-ip</code> / <code>real-ip</code> actio
 
     var tabs = [
       { id: 'profiles', label: _("Configuration Files") },
-      { id: 'wizard',   label: _("Quick Wizard") }
+      { id: 'wizard',   label: _("Quick Wizard") },
+      { id: 'proxy',    label: _("Proxy") }
     ];
     var allowedTabs = tabs.map(function (t) { return t.id; });
     this._sbTab = readSavedTab('clashoo.config.singbox.tab', this._sbTab || 'profiles', allowedTabs);
@@ -1716,7 +1712,11 @@ Rule mode: every entry needs a <code>fake-ip</code> / <code>real-ip</code> actio
       self._buildSbWizardPanel());
     panelEls['wizard'] = wizardPanel;
 
-    return E('div', { 'class': 'cl-wrap clashoo-container cl-config-page cl-form-page ' + getThemeClass() }, [tabBar, profilesPanel, wizardPanel]);
+    var proxyPanel = E('div', { 'class': 'cl-panel' + (this._sbTab === 'proxy' ? ' active' : ''), id: 'cl-panel-sb-proxy' }, []);
+    self._buildProxyForm(proxyPanel);
+    panelEls['proxy'] = proxyPanel;
+
+    return E('div', { 'class': 'cl-wrap clashoo-container cl-config-page cl-form-page ' + getThemeClass() }, [tabBar, profilesPanel, wizardPanel, proxyPanel]);
   },
 
   _buildSbProfilesPanel: function (profiles, activeProfile, uiData, subscriptionUpdateStatus) {
@@ -2063,23 +2063,20 @@ Rule mode: every entry needs a <code>fake-ip</code> / <code>real-ip</code> actio
           fetchStatusEl
         ]),
         E('p', { 'class': 'cl-sb-note' },
-          _("For providers that directly offer sing-box JSON subscriptions, or links already converted by external tools. After fetching, click Update on the corresponding item in the Configuration Files tab to fetch the latest configuration again.")
+          _("Direct sing-box JSON subscription URL.")
         )
       ]),
       E('div', { 'class': 'cl-section cl-card cl-sb-card' }, [
         E('h4', {}, _("YAML Subscription Conversion")),
         E('div', { 'class': 'cl-form-wrap cl-fixed-600 cl-sb-form' }, [
           urlInput, nameInput, convertUaPicker.wrap, converterSelect,
-          E('p', { 'class': 'cl-sb-note' },
-            _("If local conversion fails, the selected external service receives the complete subscription URL, including its access token. Leave Local conversion only selected to keep the URL on this router.")
-          ),
           E('div', { 'class': 'cl-actions cl-sb-top-actions' }, [
             genBtn,
             applyBtn
           ])
         ]),
         E('p', { 'class': 'cl-sb-note' },
-          _("Convert YAML subscriptions to sing-box JSON, automatically injecting TUN transparent proxy and China direct rules. Files with the same name are overwritten; use the same name when updating.")
+          _("Convert YAML subscriptions to sing-box JSON locally (or via fallback converter).")
         )
       ])
     ];

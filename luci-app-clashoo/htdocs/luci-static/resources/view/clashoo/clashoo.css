@@ -1385,10 +1385,10 @@ html[data-bs-theme="dark"] .cl-wrap .cl-live-num {
 
 .cl-wrap.cl-overview-page .cl-card-mode .cl-mode-row {
   display: grid !important;
-  grid-template-columns: 142px 83px 30px !important;
+  grid-template-columns: 72px minmax(0, 1fr) auto !important;
   align-items: center !important;
-  column-gap: 4px !important;
-  width: 263px !important;
+  column-gap: 8px !important;
+  width: 100% !important;
   max-width: 100% !important;
   margin: 0 !important;
 }

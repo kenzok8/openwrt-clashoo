@@ -48,8 +48,11 @@ var CSS = [
     '.cl-service-switch.is-on{background:rgba(74,160,101,.52)}',
     '.cl-service-switch.is-on .cl-service-knob{transform:translateX(22px)}',
     '.cl-service-switch:disabled{opacity:.48;cursor:not-allowed}',
-    '.cl-controls{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}',
-  '.cl-ctrl{border:0 !important;border-radius:8px;padding:10px 12px;box-shadow:none !important;background:rgba(128,128,128,.04)}',
+    '.cl-controls{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:16px}',
+    '.cl-ctrl{grid-column:span 2;border:0 !important;border-radius:8px;padding:10px 12px;box-shadow:none !important;background:rgba(128,128,128,.04)}',
+    '.cl-ctrl.cl-ctrl-wide{grid-column:span 3}',
+    '@media (max-width:900px){.cl-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.cl-ctrl,.cl-ctrl.cl-ctrl-wide{grid-column:span 1}}',
+    '@media (max-width:600px){.cl-controls{grid-template-columns:1fr}}',
   '.cl-ctrl label{display:block;font-size:11px;opacity:.55;margin-bottom:6px}',
   '.cl-ctrl select{width:100%;font-size:13px;box-sizing:border-box}',
   '.cl-ctrl-row{display:flex;gap:6px;align-items:center}',
@@ -764,11 +767,9 @@ return view.extend({
   _panelLabel: function (name) {
     var map = {
       metacubexd: 'MetaCubeXD',
-      yacd: 'YACD',
-      zashboard: 'Zashboard',
-      razord: 'Razord'
+      zashboard: 'Zashboard'
     };
-    return map[name] || name || _("Panel");
+    return map[name] || 'Zashboard';
   },
 
   _renderServiceSwitch: function (st) {
@@ -895,14 +896,17 @@ return view.extend({
 
     var tcpRaw = st.tcp_node || st.effective_tcp_mode || st.tcp_mode || uci.get('clashoo', 'config', 'tcp_mode') || 'off';
     var udpRaw = st.udp_node || st.effective_udp_mode || st.udp_mode || uci.get('clashoo', 'config', 'udp_mode') || tcpRaw;
-    var stackRaw = st.stack_type || st.stack || uci.get('clashoo', 'config', 'stack') || 'system';
+    var stackRaw = st.stack_type || st.stack || uci.get('clashoo', 'config', 'stack') || 'mixed';
+    var enhancedRaw = String(st.enhanced_mode || uci.get('clashoo', 'config', 'enhanced_mode') || 'fake-ip').toLowerCase();
     var tunEnabled = String(tcpRaw).toLowerCase() === 'tun' || String(udpRaw).toLowerCase() === 'tun';
+    var tpSummary = (String(tcpRaw).toLowerCase() === String(udpRaw).toLowerCase())
+      ? this._tpModeName(tcpRaw) + (tunEnabled ? (' · ' + this._stackLabel(stackRaw)) : '')
+      : (this._tpModeName(tcpRaw) + ' / ' + this._tpModeName(udpRaw) + (tunEnabled ? (' · ' + this._stackLabel(stackRaw)) : ''));
 
     return {
       rows: [
-        { proto: 'TCP', mode: this._tpModeName(tcpRaw), suffix: String(tcpRaw).toLowerCase() === 'off' ? '' : _("Mode") },
-        { proto: 'UDP', mode: this._tpModeName(udpRaw), suffix: String(udpRaw).toLowerCase() === 'off' ? '' : _("Mode") },
-        { proto: _("Network Stack"), mode: tunEnabled ? this._stackLabel(stackRaw) : _("Not enabled"), suffix: tunEnabled ? _("Mode") : '' }
+        { proto: _("Proxy"), mode: tpSummary, suffix: '' },
+        { proto: 'DNS', mode: enhancedRaw === 'redir-host' ? 'Redir-Host' : 'Fake-IP', suffix: '' }
       ]
     };
   },
@@ -1408,8 +1412,8 @@ return view.extend({
       return {
         tone: 'red',
         bars: 1,
-        text: (probe && probe.code === 'skip') ? 'Core down' :
-          ((probe && probe.code && probe.code !== '000') ? 'Offline' : 'Timeout'),
+        text: (probe && probe.code === 'skip') ? _("Stopped") :
+          ((probe && probe.code && probe.code !== '000') ? _("Offline") : _("Timeout")),
         offline: true
       };
 
@@ -1578,7 +1582,8 @@ return view.extend({
     var tcpMode   = String(st.tcp_mode || '').toLowerCase();
     var udpMode   = String(st.udp_mode || tcpMode).toLowerCase();
     var stackMode = String(st.stack || '').toLowerCase();
-    var enhancedMode = String(st.enhanced_mode || 'fake-ip').toLowerCase();
+    var enhancedMode = String(st.enhanced_mode || 'fake-ip').toLowerCase() === 'redir-host' ? 'redir-host' : 'fake-ip';
+    var isSingbox = String(st.core_type || '').toLowerCase() === 'singbox';
     var tpMode    = 'custom';
 
     if (st.core_is_ebpf)
@@ -1587,15 +1592,18 @@ return view.extend({
       tpMode = 'tun-mixed';
     else if (tcpMode === 'tun' && udpMode === 'tun' && stackMode === 'gvisor')
       tpMode = 'tun-gvisor';
-    else if (tcpMode === 'tun' && udpMode === 'tun' && stackMode === 'mips')
+    else if (tcpMode === 'tun' && udpMode === 'tun' && stackMode === 'mips' && !isSingbox)
       tpMode = 'tun-mips';
     else if (tcpMode === 'tun' && udpMode === 'tun')
       tpMode = 'tun-system';
+    else if (tcpMode === 'tproxy' && udpMode === 'tproxy')
+      tpMode = 'tproxy';
     else if (tcpMode === 'redirect' && udpMode === 'tproxy')
-      tpMode = enhancedMode === 'redir-host' ? 'redir-host' : 'fake-ip';
-    var panelType = st.panel_type  || 'zashboard';
+      tpMode = 'redirect-tproxy';
+    var rawPanel  = st.panel_type || 'zashboard';
+    var panelType = (rawPanel === 'metacubexd' || rawPanel === 'zashboard') ? rawPanel : 'zashboard';
     var panelUrl  = this._dashboardUrl(st);
-    var panels    = ['metacubexd', 'yacd', 'zashboard', 'razord'];
+    var panels    = ['zashboard', 'metacubexd'];
 
     var mkSel = function (opts, val, fn, extraCls) {
       return E('select', { 'class': 'cbi-input-select' + (extraCls ? ' ' + extraCls : ''), change: fn },
@@ -1603,11 +1611,19 @@ return view.extend({
           return E('option', { value: o[0], selected: o[0] === val ? '' : null, disabled: o[2] ? '' : null }, o[1]);
         }));
     };
-    var tpModeOptions = [['fake-ip','Fake-IP'],['redir-host','Redir-Host'],['tun-system','System'],['tun-gvisor','gVisor'],['tun-mixed','Mixed'],['tun-mips','Mips']];
+    var tpModeOptions = [
+      ['redirect-tproxy', 'Redirect + TProxy'],
+      ['tproxy', 'TProxy'],
+      ['tun-mixed', 'TUN · Mixed'],
+      ['tun-system', 'TUN · System'],
+      ['tun-gvisor', 'TUN · gVisor']
+    ];
+    if (!isSingbox)
+      tpModeOptions.push(['tun-mips', 'TUN · Mips']);
     if (tpMode === 'ebpf')
       tpModeOptions.unshift(['ebpf', 'eBPF (' + _("core-managed") + ')', true]);
     if (tpMode === 'custom')
-      tpModeOptions.unshift(['custom',_("Custom")]);
+      tpModeOptions.unshift(['custom', _("Custom")]);
 
     var panelStatusEl = E('span', { 'class': 'cl-panel-status' }, '');
 
@@ -1650,7 +1666,7 @@ return view.extend({
           }, 'cl-kernel-sel')
       ]),
       E('div', { 'class': 'cl-ctrl' }, [
-        E('label', {}, _("Run Mode")),
+        E('label', {}, _("Transparent Proxy")),
         mkSel(tpModeOptions, tpMode,
           function (ev) {
             var mode = ev.target.value;
@@ -1662,23 +1678,13 @@ return view.extend({
             sel.disabled = true;
             self._op = 'mode';
             self._lastSt = self._lastSt || {};
-            self._lastSt.enhanced_mode = mode === 'redir-host' ? 'redir-host' : 'fake-ip';
-            if (mode === 'tun-mixed') {
+            if (mode === 'tun-mixed' || mode === 'tun-gvisor' || mode === 'tun-mips' || mode === 'tun-system') {
               self._lastSt.tcp_mode = 'tun';
               self._lastSt.udp_mode = 'tun';
-              self._lastSt.stack = 'mixed';
-            } else if (mode === 'tun-gvisor') {
-              self._lastSt.tcp_mode = 'tun';
-              self._lastSt.udp_mode = 'tun';
-              self._lastSt.stack = 'gvisor';
-            } else if (mode === 'tun-mips') {
-              self._lastSt.tcp_mode = 'tun';
-              self._lastSt.udp_mode = 'tun';
-              self._lastSt.stack = 'mips';
-            } else if (mode === 'tun-system') {
-              self._lastSt.tcp_mode = 'tun';
-              self._lastSt.udp_mode = 'tun';
-              self._lastSt.stack = 'system';
+              self._lastSt.stack = mode.replace(/^tun-/, '');
+            } else if (mode === 'tproxy') {
+              self._lastSt.tcp_mode = 'tproxy';
+              self._lastSt.udp_mode = 'tproxy';
             } else {
               self._lastSt.tcp_mode = 'redirect';
               self._lastSt.udp_mode = 'tproxy';
@@ -1697,6 +1703,30 @@ return view.extend({
           }, 'cl-kernel-sel')
       ]),
       E('div', { 'class': 'cl-ctrl' }, [
+        E('label', {}, _("DNS Mode")),
+        mkSel([['fake-ip', 'Fake-IP'], ['redir-host', 'Redir-Host']], enhancedMode,
+          function (ev) {
+            var sel = ev.target;
+            if (sel.disabled || clKernelBusy()) return;
+            clKernelLock();
+            sel.disabled = true;
+            self._op = 'mode';
+            self._lastSt = self._lastSt || {};
+            self._lastSt.enhanced_mode = sel.value;
+            clashoo.setEnhancedMode(sel.value).then(function (r) {
+              if (r && r.error)
+                ui.addNotification(null, E('p', _("Run mode setting failed: ") + r.error));
+              return self._pollOverview(true);
+            }).catch(function (e) {
+              ui.addNotification(null, E('p', _("Run mode setting failed: ") + (e.message || e)));
+            }).then(function () {
+              self._op = null;
+              sel.disabled = false;
+              clKernelUnlock();
+            });
+          }, 'cl-kernel-sel')
+      ]),
+      E('div', { 'class': 'cl-ctrl cl-ctrl-wide' }, [
         E('label', {}, _("Configuration Files")),
         E('div', { 'class': 'cl-ctrl-row cl-config-row' }, [
           mkSel(configs.length ? configs.map(function(c){return[c,c];}) : [['',_("(empty)")]], current,
@@ -1736,7 +1766,7 @@ return view.extend({
           }, _("Update Subscription"))
         ])
       ]),
-      E('div', { 'class': 'cl-ctrl' }, [
+      E('div', { 'class': 'cl-ctrl cl-ctrl-wide' }, [
         E('label', {}, _("Dashboard")),
         E('div', { 'class': 'cl-ctrl-row' }, [
           panelSel,

@@ -2358,27 +2358,49 @@ return res;
 set_mode: {
 args: { mode: 'mode' },
 call: function(req) {
-	let mode = req.args?.mode || 'fake-ip';
-	if (mode != 'fake-ip' && mode != 'redir-host' && mode != 'tun-system' && mode != 'tun-gvisor' && mode != 'tun-mixed' && mode != 'tun-mips')
-	return { error: 'invalid mode' };
+	let mode = req.args?.mode || 'redirect-tproxy';
+	if (mode != 'redirect-tproxy' && mode != 'tproxy' && mode != 'fake-ip' && mode != 'redir-host' && mode != 'tun-system' && mode != 'tun-gvisor' && mode != 'tun-mixed' && mode != 'tun-mips')
+		return { error: 'invalid mode' };
 	let c = cursor(); c.load('clashoo');
 	if (mode == 'tun-system' || mode == 'tun-gvisor' || mode == 'tun-mixed' || mode == 'tun-mips') {
-	c.set('clashoo', 'config', 'tun_mode', '1');
-	c.set('clashoo', 'config', 'tcp_mode', 'tun');
-	c.set('clashoo', 'config', 'udp_mode', 'tun');
-	c.set('clashoo', 'config', 'stack', mode == 'tun-mixed' ? 'mixed' : (mode == 'tun-gvisor' ? 'gvisor' : (mode == 'tun-mips' ? 'mips' : 'system')));
-	c.set('clashoo', 'config', 'enable_udp', '1');
-	c.set('clashoo', 'config', 'enhanced_mode', 'fake-ip');
-} else {
-	c.set('clashoo', 'config', 'tun_mode', '0');
-	c.set('clashoo', 'config', 'tcp_mode', 'redirect');
-	c.set('clashoo', 'config', 'udp_mode', 'tproxy');
-	c.set('clashoo', 'config', 'enhanced_mode', mode == 'redir-host' ? 'redir-host' : 'fake-ip');
+		c.set('clashoo', 'config', 'tun_mode', '1');
+		c.set('clashoo', 'config', 'tcp_mode', 'tun');
+		c.set('clashoo', 'config', 'udp_mode', 'tun');
+		c.set('clashoo', 'config', 'stack', mode == 'tun-mixed' ? 'mixed' : (mode == 'tun-gvisor' ? 'gvisor' : (mode == 'tun-mips' ? 'mips' : 'system')));
+		c.set('clashoo', 'config', 'enable_udp', '1');
+	} else if (mode == 'tproxy') {
+		c.set('clashoo', 'config', 'tun_mode', '0');
+		c.set('clashoo', 'config', 'tcp_mode', 'tproxy');
+		c.set('clashoo', 'config', 'udp_mode', 'tproxy');
+	} else if (mode == 'redirect-tproxy') {
+		c.set('clashoo', 'config', 'tun_mode', '0');
+		c.set('clashoo', 'config', 'tcp_mode', 'redirect');
+		c.set('clashoo', 'config', 'udp_mode', 'tproxy');
+	} else {
+		c.set('clashoo', 'config', 'tun_mode', '0');
+		c.set('clashoo', 'config', 'tcp_mode', 'redirect');
+		c.set('clashoo', 'config', 'udp_mode', 'tproxy');
+		c.set('clashoo', 'config', 'enhanced_mode', mode == 'redir-host' ? 'redir-host' : 'fake-ip');
+	}
+	c.commit('clashoo');
+	system('uci commit clashoo >/dev/null 2>&1');
+	if (is_running()) system('sh /usr/share/clashoo/rpc/rpc_async.sh restart >/dev/null 2>&1');
+	return { success: true };
 }
-c.commit('clashoo');
-system('uci commit clashoo >/dev/null 2>&1');
-if (is_running()) system('sh /usr/share/clashoo/rpc/rpc_async.sh restart >/dev/null 2>&1');
-return { success: true };
+},
+
+set_enhanced_mode: {
+args: { mode: 'mode' },
+call: function(req) {
+	let mode = req.args?.mode || 'fake-ip';
+	if (mode != 'fake-ip' && mode != 'redir-host')
+		return { error: 'invalid enhanced_mode' };
+	let c = cursor(); c.load('clashoo');
+	c.set('clashoo', 'config', 'enhanced_mode', mode);
+	c.commit('clashoo');
+	system('uci commit clashoo >/dev/null 2>&1');
+	if (is_running()) system('sh /usr/share/clashoo/rpc/rpc_async.sh restart >/dev/null 2>&1');
+	return { success: true };
 }
 },
 
@@ -2444,7 +2466,7 @@ set_panel: {
 args: { name: 'name' },
 call: function(req) {
 let name = req.args?.name || 'zashboard';
-if (name != 'metacubexd' && name != 'yacd' && name != 'zashboard' && name != 'razord')
+if (name != 'metacubexd' && name != 'zashboard')
 name = 'zashboard';
 let c = cursor(); c.load('clashoo');
 c.set('clashoo', 'config', 'dashboard_panel', name);
@@ -2461,17 +2483,13 @@ call: function(req) {
 if (access('/var/run/panel_downloading', 'r'))
 return { success: false, busy: true, message: '面板正在下载' };
 let name = req.args?.name || 'zashboard';
-if (name != 'metacubexd' && name != 'yacd' && name != 'zashboard' && name != 'razord')
+if (name != 'metacubexd' && name != 'zashboard')
 name = 'zashboard';
 let c = cursor(); c.load('clashoo');
 c.set('clashoo', 'config', 'dashboard_panel', name);
 c.commit('clashoo');
 system('uci commit clashoo >/dev/null 2>&1');
-let pretty = name;
-if (name == 'metacubexd') pretty = 'MetaCubeXD';
-else if (name == 'yacd') pretty = 'YACD';
-else if (name == 'zashboard') pretty = 'Zashboard';
-else if (name == 'razord') pretty = 'Razord';
+let pretty = (name == 'metacubexd') ? 'MetaCubeXD' : 'Zashboard';
 system("printf '%s - 面板更新任务已提交: " + shell_quote(pretty) + "\\n' \"$(date '+%Y-%m-%d %H:%M:%S')\" >>/tmp/clash_update.txt");
 // seed an immediate state so the UI poller never reads a stale prior result
 system("touch /var/run/panel_downloading; printf 'downloading:" + shell_quote(name) + ":开始下载' >/tmp/clash_panel_download_state");

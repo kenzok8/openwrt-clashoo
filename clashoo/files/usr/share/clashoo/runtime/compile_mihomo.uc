@@ -804,12 +804,18 @@ if (enhanced_mode == 'fake-ip' && length(doc.rules) > 2) {
 	}
 }
 
-// QUIC UDP/443 fallback guard (appended after MATCH for UDP-less proxy fallthrough)
+// UDP fallback guard after MATCH: never silently fall through to DIRECT when a proxy lacks UDP
+// (prevents WebRTC STUN/UDP real-IP leaks, QUIC 443 stalls, and NXDOMAIN UDP spam)
 let eff_udp = length(effective_udp_mode) ? effective_udp_mode : udp_mode;
-if (ab('sniffer_streaming', true) && eff_udp != 'off' && !ab('block_quic', false) && length(doc.rules)) {
-	let guard = 'AND,((NETWORK,UDP),(DST-PORT,443)),REJECT';
-	if (index(doc.rules, guard) < 0)
-		push(doc.rules, guard);
+if (eff_udp != 'off' && length(doc.rules)) {
+	if (leak_protect) {
+		if (index(doc.rules, 'NETWORK,UDP,REJECT') < 0)
+			push(doc.rules, 'NETWORK,UDP,REJECT');
+	} else if (ab('sniffer_streaming', true) && !ab('block_quic', false)) {
+		let guard = 'AND,((NETWORK,UDP),(DST-PORT,443)),REJECT';
+		if (index(doc.rules, guard) < 0)
+			push(doc.rules, guard);
+	}
 }
 
 // 11. Geo Bootstrap check (strip missing MMDB / GeoSite / ASN references in-memory so core starts immediately)

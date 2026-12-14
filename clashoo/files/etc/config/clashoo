@@ -119,9 +119,8 @@ config dnsservers
 config dnsservers
 	option enabled '1'
 	option ser_type 'proxy-server-nameserver'
-	option ser_address '1.1.1.1'
-	option protocol 'tls://'
-	option ser_port '853'
+	option ser_address 'tls://1.1.1.1:853'
+	option protocol 'none'
 
 config dnsservers
 	option enabled '1'
@@ -138,8 +137,8 @@ config dnsservers
 config dnsservers
 	option enabled '1'
 	option ser_type 'direct-nameserver'
-	option ser_address '223.5.5.5'
-	option protocol 'udp://'
+	option ser_address 'udp://223.5.5.5'
+	option protocol 'none'
 
 config dns_policy
 	option enabled '1'
@@ -147,12 +146,3 @@ config dns_policy
 	option matcher 'geosite:cn'
 	list nameserver 'https://dns.alidns.com/dns-query'
 	list nameserver 'https://doh.pub/dns-query'
-
-config authentication
-
-# default empty custom-rule row so the section shows the input form, not just an add
-# button; injectors skip rules with an empty ipaaddr, so it generates nothing until filled
-config addtype
-	option type 'DOMAIN-SUFFIX'
-	option pgroup 'DIRECT'
-	option ipaaddr ''

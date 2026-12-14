@@ -110,6 +110,7 @@ const callListProf      = rpc.declare({ object: 'luci.clashoo', method: 'list_pr
 const callListConfigs   = rpc.declare({ object: 'luci.clashoo', method: 'list_configs',     expect: {} });
 const callSetConfig     = rpc.declare({ object: 'luci.clashoo', method: 'set_config',       params: ['name'], expect: {} });
 const callSetMode       = rpc.declare({ object: 'luci.clashoo', method: 'set_mode',         params: ['mode'], expect: {} });
+const callSetEnhancedMode = rpc.declare({ object: 'luci.clashoo', method: 'set_enhanced_mode', params: ['mode'], expect: {} });
 const callSetProxyMode  = rpc.declare({ object: 'luci.clashoo', method: 'set_proxy_mode',   params: ['mode'], expect: {} });
 const callSetCore       = rpc.declare({ object: 'luci.clashoo', method: 'set_core',         params: ['core', 'dcore', 'action'], expect: {} });
 const callSetPanel      = rpc.declare({ object: 'luci.clashoo', method: 'set_panel',        params: ['name'], expect: {} });
@@ -193,6 +194,7 @@ return baseclass.extend({
     listConfigs: function () { return L.resolveDefault(callListConfigs(), { configs: [], current: '' }); },
     setConfig: function (name) { return L.resolveDefault(callSetConfig(name), {}); },
     setMode: function (mode) { return L.resolveDefault(callSetMode(mode), {}); },
+    setEnhancedMode: function (mode) { return L.resolveDefault(callSetEnhancedMode(mode), {}); },
     setProxyMode: function (mode) { return L.resolveDefault(callSetProxyMode(mode), {}); },
     setCore: function (core, dcore, action) { return L.resolveDefault(callSetCore(core, dcore, action), {}); },
     setPanel: function (name) { return L.resolveDefault(callSetPanel(name), {}); },

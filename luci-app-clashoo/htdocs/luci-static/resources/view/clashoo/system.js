@@ -60,7 +60,7 @@ var CSS = [
   '.cl-log-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}',
   '.cl-log-toolbar label{font-size:11px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;margin:0}',
   /* Argon shifts label>checkbox down (top:.4rem); reset so flex centers it */
-  '.cl-log-toolbar input[type=checkbox]{position:static;top:auto;right:auto;margin:0}',
+  '.cl-log-toolbar input[type=checkbox]{position:static!important;top:auto!important;right:auto!important;margin:0!important;appearance:auto!important;-webkit-appearance:checkbox!important;width:14px!important;height:14px!important;min-width:14px!important;min-height:14px!important;opacity:1!important;display:inline-block!important;vertical-align:middle!important;cursor:pointer}',
   /* unify select + button heights so the row lines up */
   '.cl-log-toolbar>select,.cl-log-toolbar>button{height:26px;box-sizing:border-box;font-size:11px;line-height:1;padding:0 10px;margin:0}',
   '.cl-log-tab{padding:4px 12px;border:1px solid rgba(128,128,128,.2);border-radius:20px;font-size:12px;cursor:pointer;opacity:.6}',
@@ -599,7 +599,7 @@ return view.extend({
         E('div', { 'class': 'cl-component-head' }, [
           E('div', {}, [
             E('h4', {}, _("Component Updates")),
-            E('div', { 'class': 'cl-component-sub' }, _("Update components individually. Click Check Updates to refresh versions."))
+            E('div', { 'class': 'cl-component-sub' }, _("Check and update Clashoo packages, cores, and Geo data."))
           ]),
           refreshBtn
         ]),
@@ -727,11 +727,7 @@ return view.extend({
         E('div', { 'class': 'cl-component-head' }, [
           E('div', {}, [
             E('h4', {}, _("Backup and Restore")),
-            E('div', { 'class': 'cl-component-sub' }, [
-              _("Export a backup before changing cores or configuration, so it can be restored if needed. Includes configuration and settings only, not cores."),
-              E('br'),
-              E('strong', {}, _("Backup files contain subscription and node credentials. Store them securely."))
-            ])
+            E('div', { 'class': 'cl-component-sub' }, _("Export or restore configuration and subscriptions (excludes cores; keep backup files private)."))
           ])
         ]),
         importInput,
@@ -990,9 +986,9 @@ return view.extend({
 	);
 	var selectedCoreChoice = originalCoreChoice;
 
-    s = m.section(form.NamedSection, 'config', 'clashoo', _("Backend Core"));
+    s = m.section(form.NamedSection, 'config', 'clashoo', _("Core & Dashboard"));
     s.addremove = false;
-    o = s.option(form.ListValue, '_core_choice', _("Core Type"));
+    o = s.option(form.ListValue, '_core_choice', _("Core Channel"));
 	o.value('mihomo-stable', _("mihomo Stable"));
 	o.value('mihomo-alpha', 'mihomo Alpha');
 	o.value('smart', 'Smart');
@@ -1001,23 +997,23 @@ return view.extend({
 	o.cfgvalue = function () { return originalCoreChoice; };
 	o.write = function (sectionId, value) { selectedCoreChoice = value; };
 	o.remove = function () {};
-    o.description = '';
 	var coreChoiceOption = o;
 
-    s = m.section(form.NamedSection, 'config', 'clashoo', _("Dashboard Settings"));
-    s.addremove = false;
     o = s.option(form.Value, 'dash_port', _("Dashboard Port"));
     o.placeholder = '9090';
     o = s.option(form.Value, 'dash_pass', _("Access Secret"));
     o.placeholder = 'clashoo';
     o = s.option(form.ListValue, 'dashboard_panel', _("Panel UI"));
-    ['metacubexd','yacd','zashboard','razord'].forEach(function(p){ o.value(p,p); });
+    o.value('zashboard', 'Zashboard');
+    o.value('metacubexd', 'MetaCubeXD');
+    o.cfgvalue = function (section_id) {
+      var v = uci.get('clashoo', section_id, 'dashboard_panel');
+      return (v === 'metacubexd' || v === 'zashboard') ? v : 'zashboard';
+    };
 
-    s = m.section(form.NamedSection, 'config', 'clashoo', _("Core Download"));
-    s.addremove = false;
-    o = s.option(form.Value, 'core_mirror_prefix', _("GitHub acceleration prefix"));
+    o = s.option(form.Value, 'core_mirror_prefix', _("GitHub Mirror Prefix"));
     o.placeholder = 'https://gh-proxy.com/';
-    o.description = _("When downloading core/data components, this prefix will be used first (a slash is required at the end). Leave blank to use the built-in gh-proxy.com and ghfast.top alternative sources.");
+    o.description = _("Optional acceleration prefix ending with /, blank uses built-in mirrors.");
     o.rmempty = true;
 
     m.render().then(function (node) {
@@ -1108,13 +1104,13 @@ return view.extend({
     o = s.option(form.Flag, 'sniffer_streaming', _("Sniffer (streaming compatibility)"));
     o.default = '1';
     o.rmempty = false;
-    o.description = _("When enabled, sniffer configuration is injected automatically to improve streaming domain detection and routing stability.");
+    o.description = _("Improve streaming domain detection and routing stability.");
 
     s = m.section(form.TableSection, 'lan_acl', _("Access Control"));
     s.addremove = true;
     s.anonymous = true;
     s.sortable = true;
-    s.description = _("Rules are matched from top to bottom. Unmatched devices use DNS takeover and proxy by default. A rule with IPv4, IPv6 and MAC all empty matches every device.");
+    s.description = _("Matched top to bottom; unmatched devices use DNS takeover and proxy.");
 
     var hints = this._hostHints || {};
     var hostOptions = [], host6Options = [], macOptions = [];
@@ -1170,7 +1166,7 @@ return view.extend({
     s = m.section(form.NamedSection, 'config', 'clashoo', _("Automation Tasks"));
     s.addremove = false;
     o = s.option(form.Flag,  'auto_update',   _("Regularly update rule data"));
-    o.description = _("Rule data includes China allowlist (direct IP ranges) and GeoIP / GeoSite databases");
+    o.description = _("Update China IP list and GeoIP / GeoSite databases.");
     o = s.option(form.Value, 'auto_update_time',   _("Update interval (hours)"));
     o = s.option(form.Flag,  'auto_clear_log',    _("Scheduled Log Cleanup"));
     o = s.option(form.Value, 'clear_time',_("Cleanup interval (hours)"));
