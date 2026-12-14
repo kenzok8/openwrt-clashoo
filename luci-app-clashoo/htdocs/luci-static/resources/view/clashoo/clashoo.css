@@ -1385,10 +1385,10 @@ html[data-bs-theme="dark"] .cl-wrap .cl-live-num {
 
 .cl-wrap.cl-overview-page .cl-card-mode .cl-mode-row {
   display: grid !important;
-  grid-template-columns: 72px minmax(0, 1fr) auto !important;
+  grid-template-columns: 142px 83px 30px !important;
   align-items: center !important;
-  column-gap: 8px !important;
-  width: 100% !important;
+  column-gap: 4px !important;
+  width: 263px !important;
   max-width: 100% !important;
   margin: 0 !important;
 }
@@ -2098,4 +2098,366 @@ html[data-bs-theme="dark"] .cl-wrap.cl-system-page #cl-panel-kernel .cl-componen
   border: 1px solid #c5c9d2 !important;
   border-radius: 6px !important;
   color: inherit !important;
+}
+
+/* ══════════════════════════════════════════════════════════
+   配置页 TableSection 跨主题与 PC / 半屏 / 手机自适应重构
+   消除 Argon / Bootstrap / Kula 等主题斑马纹、半屏错位与挤压
+   ══════════════════════════════════════════════════════════ */
+.cl-wrap.cl-config-page .cbi-tblsection:not(.cl-closed) .table.cbi-section-table,
+.cl-wrap.cl-config-page .cbi-tblsection:not(.cl-closed) table.cbi-section-table {
+  display: block !important;
+  width: 100% !important;
+  margin: 4px 0 8px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-collapse: collapse !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table thead,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table tbody {
+  display: block !important;
+  width: 100% !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table tr,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table tr:nth-of-type(odd),
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table tr:nth-of-type(even),
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-rowstyle-1,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-rowstyle-2,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .th,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table th,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .td,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table td {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  color: inherit;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.table-titles,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-titles,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-row {
+  display: grid !important;
+  align-items: center !important;
+  column-gap: 10px !important;
+  row-gap: 6px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  margin: 0 !important;
+  padding: 8px 0 !important;
+  border-bottom: 1px solid var(--cl-surface-border, rgba(128, 128, 128, 0.16)) !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.table-titles,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-titles {
+  padding: 4px 0 8px !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.table-titles > *,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-titles > * {
+  display: block !important;
+  width: auto !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  opacity: 0.65 !important;
+  text-align: left !important;
+  white-space: nowrap !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-row > * {
+  display: block !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  text-align: left !important;
+  vertical-align: middle !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table [data-title]::before {
+  display: none !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.placeholder {
+  display: block !important;
+  padding: 14px 0 !important;
+  text-align: center !important;
+  opacity: 0.6;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.placeholder > * {
+  display: block !important;
+  width: 100% !important;
+  text-align: center !important;
+  padding: 0 !important;
+}
+
+/* 统一表格内表单控件高度与宽度，彻底杜绝错落 */
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table input[type="text"],
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table input[type="password"],
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table select,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-input-text,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-input-select {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  line-height: 32px !important;
+  padding: 0 10px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .control-group {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: 100% !important;
+  margin: 0 !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .control-group > input {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .control-group > button,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .control-group > .cbi-button {
+  flex: 0 0 auto !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 10px !important;
+  margin: 0 !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-checkbox {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 0 !important;
+  min-height: 34px !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-section-actions {
+  display: flex !important;
+  justify-content: flex-end !important;
+  align-items: center !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-section-actions > div {
+  display: flex !important;
+  gap: 6px !important;
+  margin: 0 !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-section-actions button {
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 12px !important;
+  margin: 0 !important;
+  white-space: nowrap !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-dynlist {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-dynlist > .item,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-dynlist > .add-item {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-dynlist > .add-item > input {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-dynlist > .add-item > .btn,
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-dynlist > .add-item > button {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 34px !important;
+  height: 34px !important;
+}
+
+/* 4 张表格各自的桌面/半屏精确列宽 */
+.cl-wrap.cl-config-page #cbi-clashoo-dnsservers .cbi-section-table .tr.table-titles,
+.cl-wrap.cl-config-page #cbi-clashoo-dnsservers .cbi-section-table .tr.cbi-section-table-titles,
+.cl-wrap.cl-config-page #cbi-clashoo-dnsservers .cbi-section-table .tr.cbi-section-table-row {
+  grid-template-columns: 44px minmax(150px, 1fr) minmax(200px, 2.2fr) 68px !important;
+}
+
+.cl-wrap.cl-config-page #cbi-clashoo-dns_policy .cbi-section-table .tr.table-titles,
+.cl-wrap.cl-config-page #cbi-clashoo-dns_policy .cbi-section-table .tr.cbi-section-table-titles,
+.cl-wrap.cl-config-page #cbi-clashoo-dns_policy .cbi-section-table .tr.cbi-section-table-row {
+  grid-template-columns: 44px minmax(120px, 0.9fr) minmax(110px, 0.85fr) minmax(190px, 1.8fr) 68px !important;
+}
+
+.cl-wrap.cl-config-page #cbi-clashoo-dns_policy .cbi-section-table .tr.cbi-section-table-row {
+  align-items: start !important;
+}
+
+.cl-wrap.cl-config-page #cbi-clashoo-authentication .cbi-section-table .tr.table-titles,
+.cl-wrap.cl-config-page #cbi-clashoo-authentication .cbi-section-table .tr.cbi-section-table-titles,
+.cl-wrap.cl-config-page #cbi-clashoo-authentication .cbi-section-table .tr.cbi-section-table-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 68px !important;
+}
+
+.cl-wrap.cl-config-page #cbi-clashoo-addtype .cbi-section-table .tr.table-titles,
+.cl-wrap.cl-config-page #cbi-clashoo-addtype .cbi-section-table .tr.cbi-section-table-titles,
+.cl-wrap.cl-config-page #cbi-clashoo-addtype .cbi-section-table .tr.cbi-section-table-row {
+  grid-template-columns: minmax(150px, 1.6fr) minmax(105px, 0.9fr) minmax(80px, 0.65fr) 74px 68px !important;
+}
+
+/* 分流解析策略在半屏宽度（<= 960px）切换为无套娃竖排布局，避免多行 DynamicList 被挤窄 */
+@media (max-width: 960px) {
+  .cl-wrap.cl-config-page #cbi-clashoo-dns_policy .cbi-section-table .tr.table-titles,
+  .cl-wrap.cl-config-page #cbi-clashoo-dns_policy .cbi-section-table .tr.cbi-section-table-titles {
+    display: none !important;
+  }
+
+  .cl-wrap.cl-config-page #cbi-clashoo-dns_policy .cbi-section-table .tr.cbi-section-table-row {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    padding: 12px 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--cl-surface-border, rgba(128, 128, 128, 0.16)) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+  }
+
+  .cl-wrap.cl-config-page #cbi-clashoo-dns_policy .cbi-section-table .tr.cbi-section-table-row:last-child {
+    border-bottom: 0 !important;
+  }
+
+  .cl-wrap.cl-config-page #cbi-clashoo-dns_policy .cbi-section-table .tr.cbi-section-table-row > .cbi-value-field {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 4px !important;
+    width: 100% !important;
+  }
+
+  .cl-wrap.cl-config-page #cbi-clashoo-dns_policy .cbi-section-table .tr.cbi-section-table-row > [data-title]::before {
+    display: block !important;
+    content: attr(data-title) !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    opacity: 0.68 !important;
+    padding: 0 !important;
+    text-align: left !important;
+  }
+
+  .cl-wrap.cl-config-page #cbi-clashoo-dns_policy .cbi-section-table .tr.cbi-section-table-row > .cbi-value-field:has(input[type="checkbox"]) {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+  }
+
+  .cl-wrap.cl-config-page #cbi-clashoo-dns_policy .cbi-section-table .tr.cbi-section-table-row > .cbi-value-field:has(input[type="checkbox"]) .cbi-checkbox {
+    min-height: 24px !important;
+  }
+
+  .cl-wrap.cl-config-page #cbi-clashoo-dns_policy .cbi-section-table .tr.cbi-section-table-row > .cbi-section-actions {
+    width: 100% !important;
+    justify-content: flex-end !important;
+    padding-top: 2px !important;
+    border-top: 0 !important;
+  }
+}
+
+/* 手机端 / 超窄窗口（<= 768px）：全部 4 张表统一切换为清爽无套娃竖排布局 */
+@media (max-width: 768px) {
+  .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.table-titles,
+  .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-titles {
+    display: none !important;
+  }
+
+  .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-row {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    padding: 12px 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--cl-surface-border, rgba(128, 128, 128, 0.16)) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+  }
+
+  .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-row:last-child {
+    border-bottom: 0 !important;
+  }
+
+  .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-row > .cbi-value-field {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 4px !important;
+    width: 100% !important;
+  }
+
+  .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-row > .hidden,
+  .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-row > [hidden],
+  .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-row > .cbi-value-field[data-hidden="true"],
+  .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-row > .cbi-value-field:has(.hidden),
+  .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-row > .cbi-value-field:has([hidden]),
+  .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-row > .cbi-value-field:not(:has(input, select, .cbi-dynlist)) {
+    display: none !important;
+  }
+
+  .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-row > [data-title]::before {
+    display: block !important;
+    content: attr(data-title) !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    opacity: 0.68 !important;
+    padding: 0 !important;
+    text-align: left !important;
+  }
+
+  .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-row > .cbi-value-field:has(input[type="checkbox"]) {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+  }
+
+  .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-row > .cbi-value-field:has(input[type="checkbox"]) .cbi-checkbox {
+    min-height: 24px !important;
+  }
+
+  .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-row > .cbi-section-actions {
+    width: 100% !important;
+    justify-content: flex-end !important;
+    padding-top: 2px !important;
+    border-top: 0 !important;
+  }
+}
+
+.cl-wrap.cl-config-page .cbi-section.cl-collapsible.cl-closed > *:not(h3):not(h4),
+.cl-wrap.cl-config-page .cl-section.cl-collapsible.cl-closed > *:not(h3):not(h4) {
+  display: none !important;
 }

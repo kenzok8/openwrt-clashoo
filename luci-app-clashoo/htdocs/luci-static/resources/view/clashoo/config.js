@@ -94,7 +94,6 @@ var CSS = [
   '.cl-sub-schedule-row :disabled{cursor:not-allowed;opacity:.62}',
   '.cl-section-toggle{font-size:12px;cursor:pointer;flex-shrink:0;margin-left:auto}',
   '.cl-collapsible.cl-closed>*:not(h3):not(h4){display:none!important}',
-  '.cl-config-page .cbi-section-table .cbi-input-text,.cl-config-page .cbi-section-table select{min-width:120px}',
   /* 折叠标题：通过 .clashoo-section-header wrapper class 上色，不裸改 LuCI 默认 h3 样式 */
   '.clashoo-section-header{display:flex!important;align-items:center;gap:8px;position:relative}',
   '.clashoo-section-header::before{content:"";flex:0 0 3px;width:3px;height:14px;border-radius:2px;background:var(--primary-color,var(--cl-primary,#007aff))}',
@@ -119,7 +118,7 @@ var CSS = [
   '.cl-active-badge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:10px;background:rgba(var(--primary-rgb,0,122,255),.12);color:var(--cl-primary)}',
   '.cl-hint{font-size:11px;opacity:.45;margin-left:auto}',
   /* hide auto-generated section IDs in TypedSection */
-  '.cl-config-page .cbi-section-table .cbi-section-table-titles .cbi-section-table-cell{font-size:12px;font-weight:600;opacity:.72}',
+  '.cl-config-page .cbi-section-create{margin-top:8px}',
   '.cbi-section-table-row .cbi-section-table-cell:first-child{display:none}',
   '.cl-mode-tabs{display:inline-flex;gap:4px;margin:6px 0}',
   '.cl-mode-tab-active{font-weight:700}',
