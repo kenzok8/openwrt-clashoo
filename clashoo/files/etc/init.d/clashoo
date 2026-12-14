@@ -2667,7 +2667,11 @@ _start_service_impl(){
 			echo "Clashoo" > "$REAL_LOG"
 			return 0
 		fi
-		if _core_running; then stop_service >/dev/null 2>&1; fi
+		if _core_running; then
+			stop_service >/dev/null 2>&1
+			resolve_effective_tp_modes
+			runtime_state_record_preflight "mihomo"
+		fi
 		if ! select_config >/dev/null 2>&1; then
 			runtime_state_record_health "fail" "preflight:config_missing"
 			_log_runtime_error "Config file is missing or empty; please import a subscription/config first"

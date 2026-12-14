@@ -193,9 +193,7 @@ config_ipv4_proxy() {
 }
 
 config_ipv6_proxy() {
-	local v
-	v="$(uci_get clashoo.config.ipv6_proxy)"
-	printf '%s\n' "${v:-1}"
+	uci_get clashoo.config.ipv6_proxy
 }
 
 singbox_tun_active() {
@@ -325,6 +323,7 @@ config_fake_ip_range6() {
 	[ -n "$value" ] || value="fc00::/18"
 	[ "$(config_enhanced_mode)" = "redir-host" ] && return 0
 	bool_enabled "$(uci_get clashoo.config.enable_ipv6)" || return 0
+	bool_enabled "$(config_ipv6_proxy)" || return 0
 	printf '%s\n' "$value"
 }
 
@@ -793,6 +792,10 @@ generate_atomic_table() {
 
 			# L2 Fast-Path: Fake-IP direct hit skips 6,600-entry CN tree completely!
 			if [ "$enhanced_mode" = "fake-ip" ] && ! grouped_acl_enabled && [ "$access_control" = "0" ]; then
+				if [ "$is_tun" -eq 1 ]; then
+					bool_enabled "$ipv4_proxy" && printf '\t\tip daddr %s return\n' "$fake_ip_range"
+					[ -n "$fake_ip_range6" ] && bool_enabled "$ipv6_proxy" && printf '\t\tip6 daddr %s return\n' "$fake_ip_range6"
+				fi
 				if [ "$tcp_mode" = "tproxy" ]; then
 					if bool_enabled "$ipv4_proxy"; then
 						printf '\t\tip daddr %s %s tproxy ip to :%s meta mark set %s counter accept\n' "$fake_ip_range" "$tcp_match" "$tproxy_port" "$PROXY_FWMARK"
