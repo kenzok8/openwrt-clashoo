@@ -55,31 +55,38 @@ var CSS = [
   '.cl-section h4{font-size:.95rem;font-weight:600;margin-bottom:10px;color:var(--title-color,rgba(92,102,120,.72));opacity:.95}',
   '.cl-save-bar{display:flex;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(128,128,128,.15)}',
   '.cl-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}',
-  '.cl-log-area{font-family:monospace;font-size:11px;opacity:.75;max-height:300px;overflow-y:auto;border:1px solid rgba(128,128,128,.2);border-radius:8px;padding:10px;white-space:pre-wrap;margin-top:8px}',
-  '.cl-log-tabs{display:flex;gap:8px;margin-bottom:8px}',
-  '.cl-log-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}',
-  '.cl-log-toolbar label{font-size:11px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;margin:0}',
+  '.cl-log-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--cl-surface-border,rgba(128,128,128,.14))}',
+  '.cl-log-tabs{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:9px;background:var(--cl-live-card-bg,rgba(128,128,128,.06))}',
+  '.cl-log-tab{padding:5px 14px;border:0;border-radius:7px;font-size:12.5px;font-weight:500;line-height:1.35;cursor:pointer;opacity:.68;background:transparent;transition:background .15s ease,color .15s ease,opacity .15s ease;white-space:nowrap}',
+  '.cl-log-tab:hover{opacity:.95}',
+  '.cl-log-tab.active{opacity:1;font-weight:600}',
+  '.cl-log-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px}',
+  '.cl-log-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 0}',
+  '.cl-log-toggles{display:inline-flex;align-items:center;flex-wrap:wrap;gap:14px}',
+  '.cl-log-toolbar label{font-size:12.5px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;margin:0;opacity:.85;user-select:none}',
+  '.cl-log-toolbar label:hover{opacity:1}',
   /* Argon shifts label>checkbox down (top:.4rem); reset so flex centers it */
   '.cl-log-toolbar input[type=checkbox]{position:static!important;top:auto!important;right:auto!important;margin:0!important;appearance:auto!important;-webkit-appearance:checkbox!important;width:14px!important;height:14px!important;min-width:14px!important;min-height:14px!important;opacity:1!important;display:inline-block!important;vertical-align:middle!important;cursor:pointer}',
-  /* unify select + button heights so the row lines up */
-  '.cl-log-toolbar>select,.cl-log-toolbar>button{height:26px;box-sizing:border-box;font-size:11px;line-height:1;padding:0 10px;margin:0}',
-  '.cl-log-tab{padding:4px 12px;border:1px solid rgba(128,128,128,.2);border-radius:20px;font-size:12px;cursor:pointer;opacity:.6}',
-  '.cl-log-tab.active{opacity:1;font-weight:600;background:rgba(128,128,128,.1)}',
-  '.cl-log-line{display:block;padding:1px 4px;border-radius:3px}',
-	  /* Light theme: AA+ contrast on white bg (issue #16) */
+  '.cl-log-actions button,.cl-log-filter{height:30px!important;min-height:30px!important;box-sizing:border-box;font-size:12px!important;line-height:1!important;padding:0 12px!important;margin:0!important;border-radius:7px!important}',
+  '.cl-log-filter{min-width:96px;padding:0 10px!important}',
+  '.cl-log-area{font-family:ui-monospace,"SFMono-Regular",Menlo,Monaco,Consolas,monospace;font-size:12px;line-height:1.65;min-height:360px;max-height:clamp(380px,56vh,640px);overflow-y:auto;border:0;border-radius:10px;padding:14px 16px;white-space:pre-wrap;word-break:break-word;margin-top:2px;font-variant-numeric:tabular-nums}',
+  '.cl-log-line{display:flex;align-items:baseline;gap:10px;padding:2px 6px;border-radius:4px}',
+  '.cl-log-line:hover{background:rgba(128,128,128,.06)}',
+	  /* Light theme: AA+ contrast on recessed slate bg (issue #16) */
 	  '.cl-log-line.cl-log-info{color:#1f6b3f}',
 	  '.cl-log-line.cl-log-warn{color:#8b5a00}',
-	  '.cl-log-line.cl-log-error{color:#c0392b;background:rgba(192,57,43,.06)}',
+	  '.cl-log-line.cl-log-error{color:#c0392b;background:rgba(192,57,43,.07)}',
 	  '.cl-log-line.cl-log-debug{color:#5a6270;opacity:.85}',
 	  '.cl-log-line.cl-log-hidden{display:none}',
-	  '.cl-log-ts{color:#5a6270;margin-right:8px}',
-	  '.cl-log-msg{color:inherit}',
+	  '.cl-log-ts{color:#647082;flex-shrink:0;opacity:.82}',
+	  '.cl-log-msg{color:inherit;min-width:0;flex:1}',
 	  /* Dark theme overrides: original colors tuned for dark bg */
 	  '.cl-theme-dark .cl-log-line.cl-log-info{color:#7fc7a8}',
 	  '.cl-theme-dark .cl-log-line.cl-log-warn{color:#e8b95a}',
-	  '.cl-theme-dark .cl-log-line.cl-log-error{color:#ea7878;background:rgba(234,120,120,.06)}',
+	  '.cl-theme-dark .cl-log-line.cl-log-error{color:#ea7878;background:rgba(234,120,120,.08)}',
 	  '.cl-theme-dark .cl-log-line.cl-log-debug{color:#7a8290;opacity:.7}',
-	  '.cl-theme-dark .cl-log-ts{color:#6b7480}',
+	  '.cl-theme-dark .cl-log-ts{color:#7c8696}',
+  '@media(max-width:640px){.cl-log-tabs{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center}.cl-log-tab{padding:6px 8px}.cl-log-actions{width:100%}.cl-log-area{min-height:280px;padding:12px;font-size:11.5px}}',
 	  '.cl-dl-hint{margin-top:6px;font-size:12px;min-height:18px;line-height:1.4}',
   '.cl-component-card{padding:16px 18px;border:1px solid var(--cl-surface-border,rgba(128,128,128,.14));border-radius:var(--border-radius,var(--cl-radius,12px));background:var(--cl-card-bg,#fff);box-shadow:var(--card-shadow,var(--cl-card-shadow));margin:0 14px 14px}',
   '.cl-component-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}',
@@ -485,10 +492,10 @@ return view.extend({
       var link = document.createElement('link');
       link.id = 'cl-css-ext';
       link.rel = 'stylesheet';
-      link.href = L.resource('view/clashoo/clashoo.css') + '?v=20260806a1';
+      link.href = L.resource('view/clashoo/clashoo.css') + '?v=20261215a1';
       document.head.appendChild(link);
     } else {
-      document.getElementById('cl-css-ext').href = L.resource('view/clashoo/clashoo.css') + '?v=20260806a1';
+      document.getElementById('cl-css-ext').href = L.resource('view/clashoo/clashoo.css') + '?v=20261215a1';
     }
 
     // restore last-viewed tab so save/apply reloads stay put instead of jumping to kernel
@@ -1213,6 +1220,7 @@ return view.extend({
     var MAX_LINES = 5000;
 
     var state = { autoScroll: true, paused: false, filter: '' };
+    self._logState = state;
 
     function esc(s) {
       return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1331,7 +1339,7 @@ return view.extend({
     var cbPause = E('input', { type: 'checkbox' });
     cbPause.addEventListener('change', function () { state.paused = cbPause.checked; });
 
-    var selFilter = E('select', { 'class': 'cbi-button' }, [
+    var selFilter = E('select', { 'class': 'cbi-input-select cl-log-filter' }, [
       E('option', { value: '' }, _("All")),
       E('option', { value: 'info' }, 'INFO'),
       E('option', { value: 'warn' }, 'WARN'),
@@ -1343,10 +1351,10 @@ return view.extend({
       applyFilter();
     });
 
-    var btnClearView = E('button', { 'class': 'cbi-button' }, _("Clear View"));
+    var btnClearView = E('button', { 'class': 'cbi-button cbi-button-neutral' }, _("Clear View"));
     btnClearView.addEventListener('click', function () { logArea.innerHTML = ''; });
 
-    var btnDownload = E('button', { 'class': 'cbi-button' }, _("Download"));
+    var btnDownload = E('button', { 'class': 'cbi-button cbi-button-neutral' }, _("Download"));
     btnDownload.addEventListener('click', function () {
       var blob = new Blob([logArea.textContent || ''], { type: 'text/plain' });
       var url = URL.createObjectURL(blob);
@@ -1357,7 +1365,7 @@ return view.extend({
       URL.revokeObjectURL(url);
     });
 
-    clearBtn = E('button', { 'class': 'cbi-button' }, _("Clear File"));
+    clearBtn = E('button', { 'class': 'cbi-button cbi-button-negative' }, _("Clear File"));
     clearBtn.addEventListener('click', function () {
       var ct = currentType();
       if (!ct.clear) return;
@@ -1366,18 +1374,25 @@ return view.extend({
     });
     syncClearButton();
 
+    var headerRow = E('div', { 'class': 'cl-log-head' }, [
+      logTabBar,
+      E('div', { 'class': 'cl-log-actions' }, [
+        btnDownload,
+        btnClearView,
+        clearBtn
+      ])
+    ]);
+
     var toolbar = E('div', { 'class': 'cl-log-toolbar' }, [
-      E('label', {}, [cbAuto, _("Auto Scroll")]),
-      E('label', {}, [cbPause, _("Pause")]),
       selFilter,
-      btnClearView,
-      btnDownload,
-      clearBtn
+      E('div', { 'class': 'cl-log-toggles' }, [
+        E('label', {}, [cbAuto, _("Auto Scroll")]),
+        E('label', {}, [cbPause, _("Pause")])
+      ])
     ]);
 
     return E('div', { 'class': 'cl-section cl-card cl-log-card' }, [
-      E('h4', {}, _("Log")),
-      logTabBar,
+      headerRow,
       toolbar,
       logArea
     ]);
@@ -1388,8 +1403,7 @@ return view.extend({
     var self = this;
     var el = document.getElementById('cl-log-area');
     if (!el) return Promise.resolve();
-    var cbPause = el.parentNode.querySelector('input[type="checkbox"]:nth-of-type(2)');
-    if (cbPause && cbPause.checked) return Promise.resolve();
+    if (self._logState && self._logState.paused) return Promise.resolve();
     var logFns = {
       plugin: clashoo.readLog.bind(clashoo),
       core:   clashoo.readCoreLog.bind(clashoo),
@@ -1405,8 +1419,7 @@ return view.extend({
       }
       el.innerHTML = html;
       self._applyLogFilter();
-      var cbAuto = el.parentNode.querySelector('input[type="checkbox"]:first-of-type');
-      if (!cbAuto || cbAuto.checked) el.scrollTop = el.scrollHeight;
+      if (!self._logState || self._logState.autoScroll) el.scrollTop = el.scrollHeight;
     });
   },
 

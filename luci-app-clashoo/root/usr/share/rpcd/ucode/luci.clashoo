@@ -4522,7 +4522,7 @@ let ext_port = uci_get('clashoo', 'config', 'dash_port') || '9090';
 
 if (!sub_url || !match(sub_url, /^https?:\/\//))
   return { success: false, error: 'invalid_url', message: '请输入有效的订阅链接' };
-if (converter != '' && converter != 'kidsqq' && converter != 'xeton' && converter != 'v1mk')
+if (converter != '' && converter != 'dllkids')
   return { success: false, error: 'invalid_converter' };
 
 if (!name) name = 'singbox';
@@ -4620,9 +4620,7 @@ if (!config_obj && system('command -v ucode >/dev/null 2>&1') == 0 &&
 // Step 3: 仅用户明确选择外部转换器时才把完整订阅链接交给该服务。
 if (!config_obj && converter) {
   let converters = {
-    kidsqq: ['https://sub.kidsqq.cn/singbox?selectedRules=%5B%22Location%3ACN%22%2C%22Private%22%2C%22Non-China%22%2C%22Github%22%2C%22Google%22%2C%22Youtube%22%2C%22AI%2BServices%22%2C%22Telegram%22%2C%22Ad%2BBlock%22%2C%22Streaming%22%2C%22Apple%22%2C%22Social%2BMedia%22%5D&customRules=%5B%5D&group_by_country=true', 'config'],
-    xeton: ['https://sub.xeton.dev/sub?target=singbox', 'url'],
-    v1mk: ['https://api.v1.mk/sub?target=singbox', 'url']
+    dllkids: ['https://sub.dllkids.xyz/singbox?selectedRules=%5B%22Location%3ACN%22%2C%22Private%22%2C%22Non-China%22%2C%22Github%22%2C%22Google%22%2C%22Youtube%22%2C%22AI%2BServices%22%2C%22Telegram%22%2C%22Ad%2BBlock%22%2C%22Streaming%22%2C%22Apple%22%2C%22Social%2BMedia%22%5D&customRules=%5B%5D&group_by_country=true', 'config']
   };
   let cv = converters[converter];
   if (writefile(tmp_url, sub_url) !== null) {

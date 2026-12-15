@@ -698,14 +698,14 @@ html[data-darkmode="true"] .cl-wrap .cl-mode-tag {
 .cl-wrap.cl-config-page .cl-file-item {
   width: 100%;
   box-sizing: border-box;
-  background: rgba(128, 128, 128, 0.04) !important;
-  border: 1px solid rgba(128, 128, 128, 0.16) !important;
+  background: var(--cl-live-card-bg, rgba(128, 128, 128, 0.05)) !important;
+  border: 0 !important;
   box-shadow: none !important;
 }
 
 .cl-wrap.cl-config-page .cl-file-item.is-active {
   background: rgba(var(--primary-rgb, var(--cl-primary-rgb)), 0.08) !important;
-  border-color: rgba(var(--primary-rgb, var(--cl-primary-rgb)), 0.24) !important;
+  border: 0 !important;
 }
 
 .cl-wrap.cl-config-page .cl-file-meta {
@@ -1601,6 +1601,8 @@ html[data-bs-theme="dark"] .cl-wrap .cl-live-num {
 }
 
 .cl-wrap.cl-config-page #cl-panel-subs .cl-sub-url,
+.cl-wrap.cl-config-page #cl-panel-subs select,
+.cl-wrap.cl-config-page #cl-panel-subs .cbi-input-select,
 .cl-wrap.cl-config-page #cl-panel-subs .cl-rewrite-wrap .cbi-input-select,
 .cl-wrap.cl-config-page #cl-panel-subs .cl-rewrite-wrap select,
 .cl-wrap.cl-config-page #cl-panel-wizard .cl-sub-url,
@@ -1644,10 +1646,14 @@ html[data-bs-theme="dark"] .cl-wrap .cl-live-num {
 
 .cl-wrap.cl-config-page #cl-panel-subs .cl-file-item,
 .cl-wrap.cl-config-page #cl-panel-profiles .cl-sub-list {
-  background: var(--cl-card-bg) !important;
-  border: 1px solid var(--cl-surface-border) !important;
+  background: var(--cl-live-card-bg, rgba(128, 128, 128, 0.05)) !important;
+  border: 0 !important;
   border-radius: var(--border-radius, 8px) !important;
   box-shadow: none !important;
+}
+
+.cl-wrap.cl-config-page #cl-panel-subs .cl-file-item.is-active {
+  background: rgba(var(--primary-rgb, var(--cl-primary-rgb)), 0.08) !important;
 }
 
 .cl-wrap.cl-config-page #cl-panel-subs .cl-rewrite-wrap,
@@ -1745,15 +1751,15 @@ html[data-bs-theme="dark"] .cl-wrap .cl-live-num {
 .cl-wrap.cl-system-page #cl-panel-kernel .cl-component-arch-row,
 .cl-wrap.cl-system-page #cl-panel-kernel .cl-component-row,
 .cl-wrap.cl-system-page #cl-panel-kernel .cl-component-log {
-  background: var(--cl-card-bg) !important;
-  border: 1px solid var(--cl-surface-border) !important;
+  background: var(--cl-live-card-bg, rgba(128, 128, 128, 0.05)) !important;
+  border: 0 !important;
   border-radius: var(--border-radius, 8px) !important;
   box-shadow: none !important;
 }
 
 .cl-wrap.cl-system-page #cl-panel-kernel .cl-component-adv-bar {
-  background: var(--cl-control-bg) !important;
-  border: 1px solid var(--cl-control-border) !important;
+  background: var(--cl-live-card-bg, rgba(128, 128, 128, 0.05)) !important;
+  border: 0 !important;
   border-radius: var(--border-radius, 8px) !important;
 }
 
@@ -1785,24 +1791,41 @@ html[data-bs-theme="dark"] .cl-wrap .cl-live-num {
 }
 
 .cl-wrap.cl-system-page #cl-panel-logs .cl-log-area {
-  background: var(--cl-input-bg) !important;
-  border: 1px solid var(--cl-input-border) !important;
-  border-radius: var(--border-radius, 8px) !important;
+  background: var(--cl-live-card-bg, rgba(128, 128, 128, 0.05)) !important;
+  border: 0 !important;
+  border-radius: 10px !important;
   color: var(--cl-field-color) !important;
   box-shadow: none !important;
 }
 
+.cl-wrap.cl-system-page.cl-theme-dark #cl-panel-logs .cl-log-area {
+  background: rgba(0, 0, 0, 0.22) !important;
+}
+
 .cl-wrap.cl-system-page #cl-panel-logs .cl-log-tab {
-  background: var(--cl-input-bg) !important;
-  border: 1px solid var(--cl-input-border) !important;
+  background: transparent !important;
+  border: 0 !important;
   color: var(--cl-field-color) !important;
   box-shadow: none !important;
 }
 
 .cl-wrap.cl-system-page #cl-panel-logs .cl-log-tab.active {
-  background: rgba(var(--primary-rgb, var(--cl-primary-rgb)), 0.12) !important;
-  border-color: rgba(var(--primary-rgb, var(--cl-primary-rgb)), 0.24) !important;
+  background: var(--cl-card-bg, #ffffff) !important;
   color: var(--cl-primary) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08) !important;
+}
+
+.cl-wrap.cl-system-page.cl-theme-dark #cl-panel-logs .cl-log-tab.active {
+  background: rgba(var(--primary-rgb, var(--cl-primary-rgb)), 0.18) !important;
+  color: rgba(209, 227, 255, 0.96) !important;
+  box-shadow: none !important;
+}
+
+.cl-wrap.cl-system-page #cl-panel-logs .cl-log-filter {
+  background: var(--cl-input-bg) !important;
+  border: 1px solid var(--cl-input-border) !important;
+  color: var(--cl-input-color) !important;
+  box-shadow: none !important;
 }
 
 /* ===== Final polish: remove traffic inner borders + minimalist selects ===== */
@@ -1819,26 +1842,12 @@ html[data-bs-theme="dark"] .cl-wrap .cl-live-num {
   background: var(--cl-live-card-bg) !important;
 }
 
-.cl-wrap select,
-.cl-wrap .cbi-input-select {
-  border-top: none !important;
-  border-left: none !important;
-  border-right: none !important;
-  border-bottom: 1px solid rgba(var(--primary-rgb, var(--cl-primary-rgb)), 0.2) !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-}
-
+/* Minimalist bottom-only selects apply strictly to Overview control bar;
+   Config and System pages keep unified 4-sided rounded borders with inputs. */
 .cl-wrap.cl-overview-page .cbi-input-select,
 .cl-wrap.cl-overview-page .cl-ctrl-row select,
 .cl-wrap.cl-overview-page .cl-controls .cl-ctrl select,
-.cl-wrap.cl-overview-page .cl-controls .cl-ctrl .cbi-input-select,
-.cl-wrap.cl-config-page #cl-panel-subs .cbi-input-select,
-.cl-wrap.cl-config-page #cl-panel-subs select,
-.cl-wrap.cl-config-page #cl-panel-proxy .cbi-value-field select,
-.cl-wrap.cl-config-page #cl-panel-dns .cbi-value-field select,
-.cl-wrap.cl-system-page #cl-panel-kernel .cbi-value-field select,
-.cl-wrap.cl-system-page #cl-panel-rules .cbi-value-field select {
+.cl-wrap.cl-overview-page .cl-controls .cl-ctrl .cbi-input-select {
   border-top: none !important;
   border-left: none !important;
   border-right: none !important;
@@ -2161,6 +2170,10 @@ html[data-bs-theme="dark"] .cl-wrap.cl-system-page #cl-panel-kernel .cl-componen
   border-bottom: 1px solid var(--cl-surface-border, rgba(128, 128, 128, 0.16)) !important;
 }
 
+.cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-row:last-child {
+  border-bottom: 0 !important;
+}
+
 .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.table-titles,
 .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .tr.cbi-section-table-titles {
   padding: 4px 0 8px !important;
@@ -2214,8 +2227,8 @@ body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cl-control-wrap
   max-width: none !important;
 }
 
-body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-value-field input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]),
-body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table .cbi-value-field select,
+body .cl-wrap.cl-config-page :is(#cl-panel-proxy, #cl-panel-dns) .cbi-tblsection .cbi-section-table .cbi-value-field input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]),
+body .cl-wrap.cl-config-page :is(#cl-panel-proxy, #cl-panel-dns) .cbi-tblsection .cbi-section-table .cbi-value-field select,
 body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table input[type="text"],
 body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table input[type="password"],
 body .cl-wrap.cl-config-page .cbi-tblsection .cbi-section-table select,

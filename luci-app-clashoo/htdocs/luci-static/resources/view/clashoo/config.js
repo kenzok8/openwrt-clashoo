@@ -678,10 +678,10 @@ return view.extend({
       var link = document.createElement('link');
       link.id = 'cl-css-ext';
       link.rel = 'stylesheet';
-      link.href = L.resource('view/clashoo/clashoo.css') + '?v=20260806a1';
+      link.href = L.resource('view/clashoo/clashoo.css') + '?v=20261215a1';
       document.head.appendChild(link);
     } else {
-      document.getElementById('cl-css-ext').href = L.resource('view/clashoo/clashoo.css') + '?v=20260806a1';
+      document.getElementById('cl-css-ext').href = L.resource('view/clashoo/clashoo.css') + '?v=20261215a1';
     }
 
     if (coreType === 'singbox') return this._renderSingbox(sbData, uiData, subscriptionUpdateStatus);
@@ -1912,9 +1912,7 @@ return view.extend({
     var convertUaPicker = buildUaPicker(savedUa);
     var converterSelect = E('select', { 'class': 'cl-sub-url', style: 'margin-top:0' }, [
       E('option', { value: '' }, _("Local conversion only")),
-      E('option', { value: 'kidsqq' }, 'sub.kidsqq.cn'),
-      E('option', { value: 'xeton' }, 'sub.xeton.dev'),
-      E('option', { value: 'v1mk' }, 'api.v1.mk')
+      E('option', { value: 'dllkids' }, 'sub.dllkids.xyz')
     ]);
 
     var genBtn, applyBtn;

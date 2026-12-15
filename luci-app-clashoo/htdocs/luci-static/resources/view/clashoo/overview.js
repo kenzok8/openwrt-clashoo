@@ -50,7 +50,7 @@ var CSS = [
     '.cl-service-switch:disabled{opacity:.48;cursor:not-allowed}',
     '.cl-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}',
     '.cl-ctrl{border:0 !important;border-radius:8px;padding:10px 12px;box-shadow:none !important;background:rgba(128,128,128,.04)}',
-    '@media (max-width:1100px){.cl-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}',
+    '@media (max-width:1360px){.cl-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}',
     '@media (max-width:600px){.cl-controls{grid-template-columns:1fr}}',
   '.cl-ctrl label{display:block;font-size:11px;opacity:.55;margin-bottom:6px}',
   '.cl-ctrl select{width:100%;font-size:13px;box-sizing:border-box}',
@@ -350,10 +350,10 @@ return view.extend({
       var link = document.createElement('link');
       link.id = 'cl-css-ext';
       link.rel = 'stylesheet';
-      link.href = L.resource('view/clashoo/clashoo.css') + '?v=20260806a1';
+      link.href = L.resource('view/clashoo/clashoo.css') + '?v=20261215a1';
       document.head.appendChild(link);
     } else {
-      document.getElementById('cl-css-ext').href = L.resource('view/clashoo/clashoo.css') + '?v=20260806a1';
+      document.getElementById('cl-css-ext').href = L.resource('view/clashoo/clashoo.css') + '?v=20261215a1';
     }
 
     this._lastSt      = st;
