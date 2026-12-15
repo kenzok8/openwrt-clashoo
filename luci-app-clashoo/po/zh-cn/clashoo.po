@@ -1704,11 +1704,11 @@ msgstr "回环 DNS 兼容"
 msgid "Rewrite loopback proxy-server resolvers in imported configs to avoid DNS loops."
 msgstr "自动替换导入配置中指向本机监听端口的节点解析器，避免死循环。"
 
-msgid "In Fake-IP mode, Overseas Encrypted DNS (fallback) is skipped and only takes effect in Redir-Host mode."
-msgstr "Fake-IP 模式下国外加密 DNS（fallback）不生效，仅在 Redir-Host 模式下作为备用解析器。"
+msgid "In Fake-IP mode without Prevent DNS Leaks, Overseas Encrypted DNS (fallback) only takes effect in Redir-Host mode."
+msgstr "Fake-IP 模式下关闭防 DNS 泄漏时，国外加密 DNS（fallback）仅在 Redir-Host 模式下生效。"
 
-msgid "Enter full DNS URLs such as https://dns.alidns.com/dns-query, tls://1.1.1.1:853, or udp://223.5.5.5."
-msgstr "支持直接填写完整地址，如 https://dns.alidns.com/dns-query、tls://1.1.1.1:853 或 udp://223.5.5.5。"
+msgid "Enter full DNS URLs such as https://dns.alidns.com/dns-query, tls://1.1.1.1:853, or udp://223.5.5.5. Overseas Encrypted DNS is also used for overseas lookups when Prevent DNS Leaks is enabled."
+msgstr "支持直接填写完整地址，如 https://dns.alidns.com/dns-query、tls://1.1.1.1:853 或 udp://223.5.5.5；开启防 DNS 泄漏时，国外加密 DNS 同时用于海外解析。"
 
 msgid "Overseas Encrypted DNS (Redir-Host only)"
 msgstr "国外加密 DNS（仅 Redir-Host）"

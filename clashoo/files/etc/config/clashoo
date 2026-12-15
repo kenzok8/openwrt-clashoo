@@ -125,13 +125,13 @@ config dnsservers
 config dnsservers
 	option enabled '1'
 	option ser_type 'fallback'
-	option ser_address 'https://cloudflare-dns.com/dns-query'
+	option ser_address 'https://1.1.1.1/dns-query'
 	option protocol 'none'
 
 config dnsservers
 	option enabled '1'
 	option ser_type 'fallback'
-	option ser_address 'https://dns.google/dns-query'
+	option ser_address 'https://8.8.8.8/dns-query'
 	option protocol 'none'
 
 config dnsservers

@@ -86,7 +86,7 @@ if (!tun_enabled) {
 let dns_port = i(a('listen_port'), 1053);
 cfg['dns'] = {
 	enable:         b(a('enable_dns')) != false,
-	listen:         '0.0.0.0:' + dns_port,
+	listen:         ':' + dns_port,
 	'enhanced-mode': s(a('enhanced_mode'), 'fake-ip'),
 	'fake-ip-range': s(a('fake_ip_range'), '198.18.0.1/16'),
 	'fake-ip-filter': [],

@@ -1672,12 +1672,12 @@ return view.extend({
             sel.disabled = true;
             self._op = 'mode';
             self._lastSt = self._lastSt || {};
-            self._lastSt.enhanced_mode = mode === 'redir-host' ? 'redir-host' : 'fake-ip';
             if (mode === 'tun-mixed' || mode === 'tun-gvisor' || mode === 'tun-mips' || mode === 'tun-system') {
               self._lastSt.tcp_mode = 'tun';
               self._lastSt.udp_mode = 'tun';
               self._lastSt.stack = mode.replace(/^tun-/, '');
             } else {
+              self._lastSt.enhanced_mode = mode === 'redir-host' ? 'redir-host' : 'fake-ip';
               self._lastSt.tcp_mode = 'redirect';
               self._lastSt.udp_mode = 'tproxy';
             }

@@ -482,7 +482,8 @@ function apply_dns_from_uci() {
 
 	let enhanced = uci_opt('enhanced_mode', 'fake-ip');
 	let leak_protect = opt_bool(uci_opt('dns_leak_protect', '1'), true);
-	let enable_ipv6 = opt_bool(uci_opt('enable_ipv6', 'true'), true);
+	let enable_ipv6 = opt_bool(uci_opt('enable_ipv6', '0'), false);
+	let ipv6_proxy = opt_bool(uci_opt('ipv6_proxy', '0'), false);
 	if (enhanced == 'fake-ip') {
 		let fake_range = uci_opt('fake_ip_range', '198.18.0.1/16') || '198.18.0.1/16';
 		let fake_range6 = uci_opt('fake_ip_range6', 'fc00::/18') || 'fc00::/18';
@@ -517,8 +518,6 @@ function apply_dns_from_uci() {
 			domain: ['use-application-dns.net', 'mask.icloud.com', 'mask-h2.icloud.com', '_dns.resolver.arpa'],
 			action: 'reject'
 		});
-		if (!opt_bool(uci_opt('ipv6_proxy', '1'), true))
-			push(rules, { query_type: ['AAAA'], action: 'reject', method: 'drop' });
 	}
 
 	// Forward local LAN/DHCP/PTR domains to local dnsmasq.
@@ -529,11 +528,16 @@ function apply_dns_from_uci() {
 
 	// Closed-loop fail-closed DNS model:
 	// 1) Domestic CN domains resolve to real IPs via dns_direct (so firewall bypasses core).
-	// 2) Everything else defaults to Fake-IP (or dns_proxy when redir-host), preventing leaks.
+	// 2) Suppress overseas AAAA via instant NOERROR when IPv6 proxy is disabled (no 2-5s drop timeout).
+	// 3) Everything else defaults to Fake-IP (or dns_proxy when redir-host), preventing leaks.
 	push(rules, {
 		rule_set: cn_rs_tag,
 		server: 'dns_direct'
 	});
+
+	if (leak_protect && !ipv6_proxy) {
+		push(rules, { query_type: ['AAAA'], action: 'predefined', rcode: 'NOERROR' });
+	}
 
 	if (enhanced == 'fake-ip') {
 		push(rules, {
@@ -803,7 +807,7 @@ cfg.route.auto_detect_interface = true;
 apply_dns_from_uci();
 
 /* DNS leak protection: reject DoT/DoQ (853) to force DNS through the core; after hijack-dns so the dns inbound survives */
-if (opt_bool(uci_opt('dns_leak_protect', '0'), false)) {
+if (opt_bool(uci_opt('dns_leak_protect', '1'), true)) {
 	let _has_853 = false;
 	for (let _r in cfg.route.rules) {
 		if (_r && type(_r) == 'object' && _r.action == 'reject' && _r.port) {

@@ -1358,17 +1358,24 @@ return view.extend({
     o = s.option(form.Flag, 'block_quic', _("Block QUIC"));
     o.description = _("Force QUIC traffic to fall back to TCP when video or downloads stall.");
     o = s.option(form.Flag, 'ipv4_dns_hijack', _("IPv4 DNS Hijack"));
+    o.default = '1'; o.rmempty = false;
     o = s.option(form.Flag, 'ipv6_dns_hijack', _("IPv6 DNS Hijack"));
+    o.default = '1'; o.rmempty = false;
     o = s.option(form.Flag, 'ipv4_proxy',      _("IPv4 Proxy"));
+    o.default = '1'; o.rmempty = false;
     o = s.option(form.Flag, 'ipv6_proxy',      _("IPv6 Proxy"));
+    o.default = '0'; o.rmempty = false;
     o = s.option(form.Flag, 'dns_leak_protect', _("Prevent DNS Leaks"));
+    o.default = '1'; o.rmempty = false;
     o.description = _("Force overseas DNS and UDP fallback through proxy rules and block DoT/DoQ 853.");
     o = s.option(form.Flag, 'core_only', _("Core Only (advanced)"));
+    o.default = '0'; o.rmempty = false;
     o.description = _("Run core with imported config verbatim without Clashoo firewall/DNS takeover.");
 
     s = m.section(form.NamedSection, 'config', 'clashoo', _("Port Settings"));
     s.addremove = false;
     o = s.option(form.Flag,  'allow_lan',   _("Allow LAN Access"));
+    o.default = '1'; o.rmempty = false;
     o = s.option(form.Value, 'http_port',   _("HTTP Port"));
     o = s.option(form.Value, 'socks_port',  _("SOCKS5 Port"));
     o = s.option(form.Value, 'mixed_port',  _("Mixed Port"));
@@ -1389,8 +1396,11 @@ return view.extend({
       o.description = _("<1 lowers priority, >1 raises priority; leave blank to disable.");
 
       o = s.option(form.Flag,  'smart_prefer_asn', _("ASN Priority"));
+      o.default = '1'; o.rmempty = false;
       o = s.option(form.Flag,  'smart_uselightgbm', _("Enable LightGBM Model"));
+      o.default = '1'; o.rmempty = false;
       o = s.option(form.Flag,  'smart_collectdata', _("Collect Training Data"));
+      o.default = '1'; o.rmempty = false;
 
       o = s.option(form.Value, 'smart_collect_size', _("Training Data Size"));
       o.datatype = 'uinteger';
@@ -1401,6 +1411,7 @@ return view.extend({
       o.placeholder = '1';
 
       o = s.option(form.Flag,  'smart_lgbm_auto_update', _("Auto Update Model"));
+      o.default = '1'; o.rmempty = false;
 
       o = s.option(form.Value, 'smart_lgbm_update_interval', _("Update interval (hours)"));
       o.datatype = 'uinteger';
@@ -1539,6 +1550,7 @@ return view.extend({
     };
     o.write = function () {};
     o = s.option(form.Flag,        'enable_dns',        _("Enable DNS Module"));
+    o.default = '1'; o.rmempty = false;
     o = s.option(form.Value,       'listen_port',       _("DNS Listen Port"));
     o.datatype = 'port';
     o = s.option(form.ListValue,   'enhanced_mode',     _("Enhanced Mode"));
@@ -1554,15 +1566,16 @@ return view.extend({
     o.depends('enhanced_mode', 'fake-ip');
     o.remove = function () {};
     o = s.option(form.Flag,        'enable_ipv6',       'IPv6 DNS');
+    o.default = '0'; o.rmempty = false;
 
     s = m.section(form.NamedSection, 'config', 'clashoo', _("Advanced DNS"));
     s.addremove = false;
-    var isSingboxDns = String(uci.get('clashoo', 'config', 'core_type') || 'mihomo').toLowerCase() === 'singbox';
     o = s.option(form.Flag,        'dns_direct_hijack', _("Direct Core DNS Hijack"));
-    o.default = '1';
+    o.default = '1'; o.rmempty = false;
     o.description = _("Send LAN port 53 straight to core DNS; .lan queries still resolve via dnsmasq.");
     o.depends('enable_dns', '1');
     o = s.option(form.Flag,        'dnsforwader',       _("Force DNS Forwarding"));
+    o.default = '0'; o.rmempty = false;
     o.depends('enable_dns', '1');
     o = s.option(form.ListValue,   'fake_ip_filter_mode', _("Fake-IP Filter Mode"));
     o.value('blacklist', _("Blocklist (default)"));
@@ -1580,39 +1593,36 @@ return view.extend({
     o.placeholder = '223.5.5.5';
     o.description = _("Plain IP DNS used to resolve DoH/DoT/DoQ hostnames.");
     o = s.option(form.Flag, 'dns_respect_rules', _("DNS Respect Rules"));
-    o.default = '1';
+    o.default = '1'; o.rmempty = false;
     o.description = _("Resolve overseas domains through proxy rules to avoid DNS pollution.");
     o = s.option(form.Flag, 'dns_loopback_compat', _("Loopback DNS Compatibility"));
-    o.default = '0';
+    o.default = '0'; o.rmempty = false;
     o.description = _("Rewrite loopback proxy-server resolvers in imported configs to avoid DNS loops.");
     o.depends('enable_dns', '1');
     o = s.option(form.Value, 'dns_ecs', _("ECS Client Subnet"));
     o.placeholder = _("Recommended blank");
     o.rmempty = true;
     o = s.option(form.Flag, 'fallback_filter_geoip', _("Fallback GeoIP Filter"));
-    o.default = '0';
+    o.default = '0'; o.rmempty = false;
     o.depends('enhanced_mode', 'redir-host');
     o = s.option(form.DynamicList, 'fallback_filter_ipcidr', 'Fallback IP CIDR');
     o.placeholder = '240.0.0.0/4';
     o.depends('enhanced_mode', 'redir-host');
-    if (isSingboxDns) {
-      o = s.option(form.Flag, 'singbox_independent_cache', _("sing-box Independent DNS Cache"));
-      o.default = '0';
-    }
 
     var dnsFakeIpMode = (uci.get('clashoo', 'config', 'enhanced_mode') || 'fake-ip') === 'fake-ip';
+    var dnsLeakProtect = (uci.get('clashoo', 'config', 'dns_leak_protect') || '1') !== '0';
     s = m.section(form.TableSection, 'dnsservers', _("Upstream DNS"),
-      dnsFakeIpMode
-        ? _("In Fake-IP mode, Overseas Encrypted DNS (fallback) is skipped and only takes effect in Redir-Host mode.")
-        : _("Enter full DNS URLs such as https://dns.alidns.com/dns-query, tls://1.1.1.1:853, or udp://223.5.5.5."));
+      (dnsFakeIpMode && !dnsLeakProtect)
+        ? _("In Fake-IP mode without Prevent DNS Leaks, Overseas Encrypted DNS (fallback) only takes effect in Redir-Host mode.")
+        : _("Enter full DNS URLs such as https://dns.alidns.com/dns-query, tls://1.1.1.1:853, or udp://223.5.5.5. Overseas Encrypted DNS is also used for overseas lookups when Prevent DNS Leaks is enabled."));
     s.addremove = true; s.anonymous = true;
     o = s.option(form.Flag, 'enabled', _("Enable"));
-    o.default = '1';
+    o.default = '1'; o.rmempty = false;
     o = s.option(form.ListValue, 'ser_type', _("Role"));
     o.value('nameserver', _("Domestic Upstream DNS"));
     o.value('direct-nameserver', _("Direct Domain Resolver"));
     o.value('proxy-server-nameserver', _("Proxy Node Domain Resolver"));
-    o.value('fallback', dnsFakeIpMode ? _("Overseas Encrypted DNS (Redir-Host only)") : _("Overseas Encrypted DNS"));
+    o.value('fallback', (dnsFakeIpMode && !dnsLeakProtect) ? _("Overseas Encrypted DNS (Redir-Host only)") : _("Overseas Encrypted DNS"));
     o.default = 'nameserver';
     o = s.option(form.Value, 'ser_address', _("DNS Address"));
     o.placeholder = 'https://dns.alidns.com/dns-query';

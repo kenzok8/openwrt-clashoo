@@ -1899,20 +1899,52 @@ _lan_dns_split_enabled() {
 	_lan_acl_enabled
 }
 
+_read_config_dns_port() {
+	local cfg="$1" listen=""
+	[ -r "$cfg" ] || return 0
+	case "$(head -c 1 "$cfg" 2>/dev/null)" in
+		'{')
+			if command -v ucode >/dev/null 2>&1; then
+				listen="$(ucode -e 'import { readfile } from "fs"; let d = json(readfile(ARGV[0]) || "{}") || {}; print((d.dns && d.dns.listen) || "");' "$cfg" 2>/dev/null || true)"
+			elif command -v jsonfilter >/dev/null 2>&1; then
+				listen="$(jsonfilter -i "$cfg" -e '@.dns.listen' 2>/dev/null || true)"
+			fi
+			printf '%s' "${listen##*:}" | grep -Eq '^[0-9]+$' && printf '%s\n' "${listen##*:}"
+			return 0
+			;;
+	esac
+	sed -n 's/^[[:space:]]*listen:.*:[[:space:]]*['"'"'"]*\([0-9]\{1,\}\)['"'"'"]*[[:space:]]*$/\1/p' "$cfg" 2>/dev/null | head -n1
+}
+
+_rewrite_config_dns_port() {
+	local cfg="$1" new_port="$2"
+	[ -r "$cfg" ] || return 1
+	case "$(head -c 1 "$cfg" 2>/dev/null)" in
+		'{')
+			command -v ucode >/dev/null 2>&1 || return 1
+			ucode -e 'import { readfile, writefile, rename, unlink } from "fs"; let p = ARGV[0], port = ARGV[1]; let d = json(readfile(p) || "{}"); if (type(d) != "object") exit(1); if (type(d.dns) != "object") d.dns = {}; d.dns.listen = ":" + port; let tmp = p + ".tmp." + time(); if (writefile(tmp, sprintf("%J", d)) == null || !rename(tmp, p)) { unlink(tmp); exit(1); }' "$cfg" "$new_port" 2>/dev/null
+			return $?
+			;;
+	esac
+	sed -i "s@^\([[:space:]]*listen:[[:space:]]*\)\(0\.0\.0\.0:\|:\|\[::\]:\)53@\1:${new_port}@g" "$cfg"
+}
+
 yml_dns_change(){
 #=========================================================================================================================== 	
-	dns_port=$(sed -n 's/^[[:space:]]*listen:.*:[[:space:]]*['"'"'"]*\([0-9]\{1,\}\)['"'"'"]*[[:space:]]*$/\1/p' "$CONFIG_YAML" 2>/dev/null | head -n1)
+	local _dns_cfg="$CONFIG_YAML"
+	[ "${CLASHOO_RELOAD_CANDIDATE:-0}" = "1" ] || { [ -s "$MIHOMO_RUNTIME_CONFIG" ] && _dns_cfg="$MIHOMO_RUNTIME_CONFIG"; }
+	dns_port="$(_read_config_dns_port "$_dns_cfg")"
 	listen_port=$(uci get clashoo.config.listen_port 2>/dev/null)
-	[ -z "$listen_port" ] && listen_port=5300
+	[ -z "$listen_port" ] && listen_port=1053
 	if [ -z "$dns_port" ]; then
 		dns_port="$listen_port"
-		if grep -q '^dns:' "$CONFIG_YAML" && ! grep -q "^ \{0,\}listen:" "$CONFIG_YAML"; then
-			sed -i "/^dns:/a\    listen: 0.0.0.0:${dns_port}" "$CONFIG_YAML" 2>/dev/null
+		if [ "$(head -c 1 "$_dns_cfg" 2>/dev/null)" != "{" ] && grep -q '^dns:' "$_dns_cfg" && ! grep -q "^ \{0,\}listen:" "$_dns_cfg"; then
+			sed -i "/^dns:/a\    listen: :${dns_port}" "$_dns_cfg" 2>/dev/null
 		fi
 	fi
 	if [ "${CLASHOO_RELOAD_CANDIDATE:-0}" = "1" ]; then
 		if [ "${dns_port:-0}" -eq 53 ]; then
-			sed -i "s@^\([[:space:]]*listen:[[:space:]]*\)0\.0\.0\.0:53@\10.0.0.0:${listen_port}@g" "$CONFIG_YAML" || return 1
+			_rewrite_config_dns_port "$_dns_cfg" "$listen_port" || return 1
 		fi
 		return 0
 	fi
@@ -1928,7 +1960,7 @@ yml_dns_change(){
 	fi
 	backup_dnsmasq_state
 	if [ "${dns_port:-0}" -eq 53 ]; then
-			sed -i "s@^\([[:space:]]*listen:[[:space:]]*\)0\.0\.0\.0:53@\10.0.0.0:${listen_port}@g" "$CONFIG_YAML"
+			_rewrite_config_dns_port "$_dns_cfg" "$listen_port"
 			dns_port="$listen_port"
 	fi	
 
@@ -2177,15 +2209,27 @@ _prepare_geo_bootstrap_mode() {
 # now-working proxy and, once it is complete, reload the full (un-stripped)
 # config so geo rules take effect. Loop-safe: only reloads when the geo that was
 # actually missing is now valid, so the next start won't re-enter bootstrap.
+_has_valid_local_asn() {
+	local db_file db_size
+
+	for db_file in /etc/clashoo/ASN.mmdb /etc/clashoo/GeoLite2-ASN.mmdb; do
+		[ -f "$db_file" ] || continue
+		db_size=$(wc -c <"$db_file" 2>/dev/null)
+		[ -n "$db_size" ] && [ "$db_size" -ge 500000 ] && return 0
+	done
+
+	return 1
+}
+
 _finish_geo_bootstrap() {
-	local need_mmdb need_geosite still
+	local need_mmdb need_geosite need_asn still
 	[ -f /var/run/clashoo_bootstrap_pending ] || return 0
 	# core-only never strips, so a flag there would be stale — clear and skip.
 	if [ "$(uci -q get clashoo.config.core_only 2>/dev/null)" = "1" ]; then
 		rm -f /var/run/clashoo_bootstrap_pending >/dev/null 2>&1
 		return 0
 	fi
-	read need_mmdb need_geosite < /var/run/clashoo_bootstrap_pending 2>/dev/null
+	read need_mmdb need_geosite need_asn < /var/run/clashoo_bootstrap_pending 2>/dev/null
 
 	log_msg "Bootstrap: fetching geo data via proxy" "引导模式：正在通过代理补全 Geo 数据"
 	if [ "$need_geosite" = "1" ]; then
@@ -2197,6 +2241,7 @@ _finish_geo_bootstrap() {
 	still=0
 	[ "$need_mmdb" = "1" ] && ! _has_valid_local_mmdb && still=1
 	[ "$need_geosite" = "1" ] && ! _has_valid_local_geosite && still=1
+	[ "$need_asn" = "1" ] && ! _has_valid_local_asn && still=1
 	if [ "$still" = "1" ]; then
 		log_msg "Bootstrap: geo fetch incomplete, will retry on next update" "引导模式：Geo 补全未完成，将在下次更新时重试"
 		return 0
@@ -2277,8 +2322,9 @@ _start_prepare_config() {
 		CLASHOO_RELOAD_CANDIDATE="$_reload_candidate" \
 		CLASHOO_EFFECTIVE_UDP_MODE="${EFFECTIVE_UDP_MODE:-}" \
 		ucode "$_compiler" "$_src" "$_target" >/dev/null 2>&1 || return 1
-		if [ "$_reload_candidate" != "1" ]; then
-			# Keep /etc/clashoo/config.yaml pointing to tmpfs runtime config for diagnostic tools.
+		if [ "$_reload_candidate" != "1" ] && [ "$_src" != "$CONFIG_YAML" ] && [ -s "$_src" ]; then
+			# Keep /etc/clashoo/config.yaml pointing to tmpfs runtime config for diagnostic tools,
+			# but never delete a standalone user source file stored directly at /etc/clashoo/config.yaml.
 			if [ "$(readlink "$CONFIG_YAML" 2>/dev/null)" != "$MIHOMO_RUNTIME_CONFIG" ]; then
 				rm -f "$CONFIG_YAML" 2>/dev/null || true
 				ln -sf "$MIHOMO_RUNTIME_CONFIG" "$CONFIG_YAML" 2>/dev/null || true
@@ -2398,9 +2444,15 @@ _start_prepare_config() {
 }
 
 _core_only_ui_args() {
+	local _cfg="$MIHOMO_RUNTIME_CONFIG"
+	[ -s "$_cfg" ] || _cfg="$CONFIG_YAML"
 	[ "$(uci -q get clashoo.config.core_only 2>/dev/null)" = "1" ] || return 0
 	[ -f /etc/clashoo/dashboard/index.html ] || return 0
-	grep -Eq '^[[:space:]]*external-ui:' "$CONFIG_YAML" 2>/dev/null && return 0
+	if [ "$(head -c 1 "$_cfg" 2>/dev/null)" = "{" ] && command -v ucode >/dev/null 2>&1; then
+		ucode -e 'import { readfile } from "fs"; let d = json(readfile(ARGV[0]) || "{}") || {}; exit(d["external-ui"] ? 0 : 1);' "$_cfg" 2>/dev/null && return 0
+	else
+		grep -Eq '^[[:space:]]*external-ui:' "$_cfg" 2>/dev/null && return 0
+	fi
 	printf ' -ext-ui %s' "$(shell_quote /etc/clashoo/dashboard)"
 }
 
@@ -2538,6 +2590,7 @@ _start_launch_core() {
 	# rules and dnsmasq override we already applied — otherwise the box is
 	# left with a hijacked DNS pointing at a port nobody is listening on.
 	(
+		unset CLASHOO_LOCK_HELD
 		exec 9>&- 1000>&-
 		_bg_max="$(_compute_start_wait)"
 		bg_wait=0
@@ -2572,6 +2625,7 @@ boot(){
 		# to background with a small settle delay so the rcS pipeline finishes and
 		# management plane stays responsive while clashoo brings the proxy up.
 		(
+			unset CLASHOO_LOCK_HELD
 			exec 1000>&- </dev/null >/dev/null 2>&1
 			sleep 5
 			_clashoo_enabled || exit 0
@@ -2648,6 +2702,7 @@ _start_service_impl(){
 			# the background, just like the mihomo path, then roll back only if the
 			# registered private instance never becomes healthy.
 			(
+				unset CLASHOO_LOCK_HELD
 				exec 9>&- 1000>&-
 				_bg_max="$(_compute_start_wait)"
 				_bg_wait=0
@@ -2803,7 +2858,7 @@ _stop_service_impl(){
 		runtime_state_set "updated_at" "$(date +%s)"
 
 		# kick access check on stop (proxy_listening fast-paths to down; UI reflects stop within 5s)
-		(exec 9>&- 1000>&-; /usr/share/clashoo/net/access_check_cache.sh >/dev/null 2>&1) &
+		(unset CLASHOO_LOCK_HELD; exec 9>&- 1000>&-; /usr/share/clashoo/net/access_check_cache.sh >/dev/null 2>&1) &
 
 #===========================================================================================================================
 }
@@ -2921,6 +2976,7 @@ _reload_service_impl()
 		_response="$(mktemp /tmp/clashoo-reload-response.XXXXXX)" || { rm -f "$_candidate" "$_previous"; _log_runtime_error "Mihomo reload failed: cannot stage API response"; return 1; }
 		_dns_backup="$(mktemp "${MIHOMO_RUNTIME_DIR}/.reload-dhcp.XXXXXX")" || { rm -f "$_candidate" "$_previous" "$_response"; _log_runtime_error "Mihomo reload failed: cannot back up DNS state"; return 1; }
 		_source="$(uci -q get clashoo.config.use_config 2>/dev/null)"
+		[ -s "$_source" ] || { [ -f "$CONFIG_YAML" ] && [ ! -L "$CONFIG_YAML" ] && _source="$CONFIG_YAML"; }
 		if [ ! -s "$_source" ]; then
 			_error="selected config is missing or empty"
 		elif ! cp "$_source" "$_candidate" || ! cp "$_run_cfg" "$_previous" ||
@@ -2991,7 +3047,7 @@ _reload_service_impl()
 		runtime_state_record_preflight "mihomo"
 		runtime_state_set "launched_core_only" "$_cur_core_only"
 		runtime_state_set "launched_disable_quic_gso" "$_cur_quic_gso"
-		(exec 9>&- 1000>&-; runtime_run_health_check_settle >/dev/null 2>&1) &
+		(unset CLASHOO_LOCK_HELD; exec 9>&- 1000>&-; runtime_run_health_check_settle >/dev/null 2>&1) &
 	fi
 }
 

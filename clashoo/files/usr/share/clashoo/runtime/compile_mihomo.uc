@@ -447,7 +447,7 @@ doc.dns = dns;
 
 dns.enable = ab('enable_dns', true);
 if (dns['cache-algorithm'] == null) dns['cache-algorithm'] = 'arc';
-dns.listen = '0.0.0.0:' + dns_port;
+dns.listen = ':' + dns_port;
 dns['enhanced-mode'] = enhanced_mode;
 dns['fake-ip-range'] = s(a('fake_ip_range'), '198.18.0.1/16');
 dns.ipv6 = (leak_protect && !ipv6_proxy) ? false : enable_ipv6;
@@ -573,13 +573,15 @@ else delete dns['fake-ip-filter-mode'];
 let uci_filters = a('fake_ip_filter');
 if (type(uci_filters) != 'array') uci_filters = uci_filters != null ? [uci_filters] : [];
 
-let raw_filters = (type(dns['fake-ip-filter']) == 'array' && length(dns['fake-ip-filter']))
+let raw_filters = (filter_mode != 'whitelist' && type(dns['fake-ip-filter']) == 'array' && length(dns['fake-ip-filter']))
 	? dns['fake-ip-filter']
 	: [];
-// Merge UCI fake-ip-filter entries (always ensure rule-set:cn_domain in non-whitelist modes)
+// Merge UCI fake-ip-filter entries (skip bundled default blacklist entries in whitelist mode)
+let bundled_blacklist = { '+.lan': true, '+.local': true, 'localhost.ptlogin2.qq.com': true, 'rule-set:cn_domain': true, 'geosite:cn': true };
 for (let f in uci_filters) {
 	f = trim(f || '');
 	if (!length(f)) continue;
+	if (filter_mode == 'whitelist' && bundled_blacklist[f]) continue;
 	if (f == 'geosite:cn') f = 'rule-set:cn_domain';
 	if (index(raw_filters, f) < 0)
 		push(raw_filters, f);
@@ -863,7 +865,7 @@ if (!reload_candidate) {
 			push(filtered_rules, r);
 		}
 		doc.rules = filtered_rules;
-		writefile(bootstrap_flag_file, sprintf("%d %d\n", (needs_mmdb || needs_asn) ? 1 : 0, needs_geosite ? 1 : 0));
+		writefile(bootstrap_flag_file, sprintf("%d %d %d\n", needs_mmdb ? 1 : 0, needs_geosite ? 1 : 0, needs_asn ? 1 : 0));
 	}
 }
 

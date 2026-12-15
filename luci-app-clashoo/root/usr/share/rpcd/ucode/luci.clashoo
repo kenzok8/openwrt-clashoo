@@ -64,8 +64,10 @@ function cached_file_meta(key, path, compute_fn) {
 	if (type(entry) == 'object' && entry.sig == sig && entry.val != null)
 		return entry.val;
 	let val = compute_fn() || '';
-	cache[key] = { sig: sig, val: val };
-	save_bin_meta_cache();
+	if (length(val) > 0) {
+		cache[key] = { sig: sig, val: val };
+		save_bin_meta_cache();
+	}
 	return val;
 }
 
@@ -2327,14 +2329,18 @@ let rc = system('uci commit clashoo >/dev/null 2>&1');
 // but not running (fresh install where the user configured settings but the
 // service never started), start it now so no reboot or manual Startup-page
 // restart is needed. Fire-and-forget like the other service operations.
-if (rc == 0 && enabled && conf_path != '' && !is_running())
+if (rc == 0 && enabled && conf_path != '' && !is_running()) {
+	invalidate_svc_cache();
 	system('sh /usr/share/clashoo/rpc/rpc_async.sh start >/dev/null 2>&1');
+	invalidate_svc_cache();
+}
 return { success: rc === 0 };
 }
 },
 
 dns_auto_setup: {
 call: function() {
+invalidate_svc_cache();
 let running = is_running();
 let p = popen('sh /usr/share/clashoo/net/dns_auto_setup.sh --apply 2>/dev/null');
 if (!p) return { success: false, message: 'DNS 自动配置启动失败' };
@@ -2348,7 +2354,9 @@ if (!res || !res.success)
 return res || { success: false, message: 'DNS 自动配置失败' };
 res.restarted = false;
 if (running) {
+	invalidate_svc_cache();
 	system('sh /usr/share/clashoo/rpc/rpc_async.sh restart >/dev/null 2>&1');
+	invalidate_svc_cache();
 	res.restarted = true;
 }
 return res;
@@ -2384,22 +2392,11 @@ call: function(req) {
 	}
 	c.commit('clashoo');
 	system('uci commit clashoo >/dev/null 2>&1');
-	if (is_running()) system('sh /usr/share/clashoo/rpc/rpc_async.sh restart >/dev/null 2>&1');
-	return { success: true };
-}
-},
-
-set_enhanced_mode: {
-args: { mode: 'mode' },
-call: function(req) {
-	let mode = req.args?.mode || 'fake-ip';
-	if (mode != 'fake-ip' && mode != 'redir-host')
-		return { error: 'invalid enhanced_mode' };
-	let c = cursor(); c.load('clashoo');
-	c.set('clashoo', 'config', 'enhanced_mode', mode);
-	c.commit('clashoo');
-	system('uci commit clashoo >/dev/null 2>&1');
-	if (is_running()) system('sh /usr/share/clashoo/rpc/rpc_async.sh restart >/dev/null 2>&1');
+	invalidate_svc_cache();
+	if (is_running()) {
+		system('sh /usr/share/clashoo/rpc/rpc_async.sh restart >/dev/null 2>&1');
+		invalidate_svc_cache();
+	}
 	return { success: true };
 }
 },
@@ -2413,7 +2410,11 @@ return { error: 'invalid mode' };
 let c = cursor(); c.load('clashoo');
 c.set('clashoo', 'config', 'p_mode', mode);
 c.commit('clashoo');
-if (is_running()) system('service ' + get_service_name() + ' restart >/dev/null 2>&1');
+invalidate_svc_cache();
+if (is_running()) {
+	system('service ' + get_service_name() + ' restart >/dev/null 2>&1');
+	invalidate_svc_cache();
+}
 return { success: true };
 }
 },
@@ -2431,6 +2432,7 @@ let target_error = core_target_error(core, dcore);
 if (target_error)
 return { success: false, error: target_error.error, message: target_error.message };
 
+invalidate_svc_cache();
 let running_before = is_running();
 
 let c = cursor(); c.load('clashoo');
@@ -2450,10 +2452,13 @@ let restarting = false;
 if (action == 'save') {
 	// Persist only. The selected core takes effect on the next start/restart.
 }
-else if (running_before && action == 'stop')
+else if (running_before && action == 'stop') {
 	system('sh /usr/share/clashoo/rpc/rpc_async.sh stop >/dev/null 2>&1');
+	invalidate_svc_cache();
+}
 else if (running_before && action == 'apply') {
 	system('sh /usr/share/clashoo/rpc/rpc_async.sh restart >/dev/null 2>&1');
+	invalidate_svc_cache();
 	restarting = true;
 }
 
@@ -2537,8 +2542,11 @@ c.load('clashoo');
 c.set('clashoo', 'config', 'singbox_active', name);
 c.commit('clashoo');
 
-if (is_running() && (running_core_family() == 'singbox' || get_core_type() == 'singbox'))
-system('service ' + get_service_name() + ' restart >/dev/null 2>&1');
+invalidate_svc_cache();
+if (is_running() && (running_core_family() == 'singbox' || get_core_type() == 'singbox')) {
+	system('service ' + get_service_name() + ' restart >/dev/null 2>&1');
+	invalidate_svc_cache();
+}
 
 return { success: true, family: 'singbox', current: name };
 }
@@ -2554,7 +2562,11 @@ let c = cursor(); c.load('clashoo');
 c.set('clashoo', 'config', 'use_config', found_path);
 c.set('clashoo', 'config', 'config_type', found_type);
 c.commit('clashoo');
-if (is_running()) system('service ' + get_service_name() + ' restart >/dev/null 2>&1');
+invalidate_svc_cache();
+if (is_running()) {
+	system('service ' + get_service_name() + ' restart >/dev/null 2>&1');
+	invalidate_svc_cache();
+}
 return { success: true, family: 'mihomo', current: name };
 }
 },
@@ -4360,7 +4372,9 @@ if (system('mv -f ' + shell_quote(prepared.path) + ' ' + shell_quote(SINGBOX_RUN
   c.commit('clashoo');
   return { success: false, error: 'runtime_failed', message: '无法提交 sing-box 运行配置' };
 }
+invalidate_svc_cache();
 system('sh /usr/share/clashoo/rpc/rpc_async.sh ' + (running ? 'restart' : 'start') + ' >/dev/null 2>&1');
+invalidate_svc_cache();
 return { success: true };
 }
 },

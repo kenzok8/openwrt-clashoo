@@ -149,10 +149,15 @@ config_dns_direct_hijack() {
 }
 
 config_dns_port() {
-	local port=""
+	local port="" listen=""
 	if [ "$(uci_get clashoo.config.core_type)" != "singbox" ]; then
 		if [ -r /var/run/clashoo/config.json ]; then
-			port="$(sed -n 's/.*"listen"[[:space:]]*:[[:space:]]*"[^"]*:\([0-9]\{1,\}\)".*/\1/p' /var/run/clashoo/config.json 2>/dev/null | head -n1)"
+			if command -v ucode >/dev/null 2>&1; then
+				listen="$(ucode -e 'import { readfile } from "fs"; let d = json(readfile(ARGV[0]) || "{}") || {}; print((d.dns && d.dns.listen) || "");' /var/run/clashoo/config.json 2>/dev/null || true)"
+			elif command -v jsonfilter >/dev/null 2>&1; then
+				listen="$(jsonfilter -i /var/run/clashoo/config.json -e '@.dns.listen' 2>/dev/null || true)"
+			fi
+			port="${listen##*:}"
 		fi
 		[ -n "$port" ] || port="$(sed -n 's/^[[:space:]]*listen:.*:[[:space:]]*['"'"'"]*\([0-9]\{1,\}\)['"'"'"]*[[:space:]]*$/\1/p' /etc/clashoo/config.yaml 2>/dev/null | head -n1)"
 	fi
@@ -468,6 +473,7 @@ render_acl_dns_rules() {
 			bool_enabled "$(config_ipv6_dns_hijack)" && printf '\t\tmeta nfproto ipv6 ether saddr { %s } meta l4proto { tcp, udp } th dport 53 %s\n' "$mac_elements" "$action"
 		fi
 	done
+	return 0
 }
 
 render_acl_proxy_rules() {
@@ -544,6 +550,7 @@ render_acl_proxy_rules() {
 			bool_enabled "$(config_ipv6_proxy)" && printf '\t\tmeta nfproto ipv6 ether saddr { %s } %s\n' "$mac_elements" "$action6"
 		fi
 	done
+	return 0
 }
 
 render_dns_hijack() {
@@ -762,8 +769,9 @@ generate_atomic_table() {
 			printf '\t\tiifname "lo" return\n'
 
 			# L0 Fast-Path: established TProxy sockets skip all set/tproxy lookups (O(1)).
+			# socket wildcard 0 excludes listening sockets so bypass traffic to :7982 is never stolen.
 			if [ "$tcp_mode" = "tproxy" ] || [ "$udp_mode" = "tproxy" ]; then
-				printf '\t\tsocket transparent 1 meta mark set %s counter accept\n' "$PROXY_FWMARK"
+				printf '\t\tsocket transparent 1 socket wildcard 0 meta mark set %s counter accept\n' "$PROXY_FWMARK"
 			fi
 
 			# L0.5 Fast-Path: never classify/mark TUN return traffic or reply-direction packets.
@@ -792,27 +800,53 @@ generate_atomic_table() {
 
 			# L2 Fast-Path: Fake-IP direct hit skips 6,600-entry CN tree completely!
 			if [ "$enhanced_mode" = "fake-ip" ] && ! grouped_acl_enabled && [ "$access_control" = "0" ]; then
-				if [ "$is_tun" -eq 1 ]; then
+				if [ "$tcp_mode" = "tun" ] && [ "$udp_mode" = "tun" ]; then
 					bool_enabled "$ipv4_proxy" && printf '\t\tip daddr %s return\n' "$fake_ip_range"
 					[ -n "$fake_ip_range6" ] && bool_enabled "$ipv6_proxy" && printf '\t\tip6 daddr %s return\n' "$fake_ip_range6"
+				else
+					if [ "$tcp_mode" = "tun" ]; then
+						bool_enabled "$ipv4_proxy" && printf '\t\tmeta l4proto tcp ip daddr %s return\n' "$fake_ip_range"
+						[ -n "$fake_ip_range6" ] && bool_enabled "$ipv6_proxy" && printf '\t\tmeta l4proto tcp ip6 daddr %s return\n' "$fake_ip_range6"
+					fi
+					if [ "$udp_mode" = "tun" ]; then
+						bool_enabled "$ipv4_proxy" && printf '\t\tmeta l4proto udp ip daddr %s return\n' "$fake_ip_range"
+						[ -n "$fake_ip_range6" ] && bool_enabled "$ipv6_proxy" && printf '\t\tmeta l4proto udp ip6 daddr %s return\n' "$fake_ip_range6"
+					fi
 				fi
 				if [ "$tcp_mode" = "tproxy" ]; then
 					if bool_enabled "$ipv4_proxy"; then
-						printf '\t\tip daddr %s %s tproxy ip to :%s meta mark set %s counter accept\n' "$fake_ip_range" "$tcp_match" "$tproxy_port" "$PROXY_FWMARK"
+						if [ "$sb_tun" -eq 1 ]; then
+							printf '\t\tip daddr %s %s ct mark set %s tproxy ip to :%s meta mark set %s counter accept\n' "$fake_ip_range" "$tcp_match" "$SINGBOX_BYPASS_FWMARK" "$tproxy_port" "$PROXY_FWMARK"
+						else
+							printf '\t\tip daddr %s %s tproxy ip to :%s meta mark set %s counter accept\n' "$fake_ip_range" "$tcp_match" "$tproxy_port" "$PROXY_FWMARK"
+						fi
 					fi
 					if [ -n "$fake_ip_range6" ] && bool_enabled "$ipv6_proxy"; then
-						printf '\t\tip6 daddr %s %s tproxy ip6 to :%s meta mark set %s counter accept\n' "$fake_ip_range6" "$tcp_match" "$tproxy_port" "$PROXY_FWMARK"
+						if [ "$sb_tun" -eq 1 ]; then
+							printf '\t\tip6 daddr %s %s ct mark set %s tproxy ip6 to :%s meta mark set %s counter accept\n' "$fake_ip_range6" "$tcp_match" "$SINGBOX_BYPASS_FWMARK" "$tproxy_port" "$PROXY_FWMARK"
+						else
+							printf '\t\tip6 daddr %s %s tproxy ip6 to :%s meta mark set %s counter accept\n' "$fake_ip_range6" "$tcp_match" "$tproxy_port" "$PROXY_FWMARK"
+						fi
 					fi
 				fi
 				if [ "$udp_mode" = "tproxy" ]; then
 					if bool_enabled "$block_quic"; then
-						printf '\t\tmeta l4proto udp udp dport 443 return\n'
+						bool_enabled "$ipv4_proxy" && printf '\t\tip daddr %s udp dport 443 return\n' "$fake_ip_range"
+						[ -n "$fake_ip_range6" ] && bool_enabled "$ipv6_proxy" && printf '\t\tip6 daddr %s udp dport 443 return\n' "$fake_ip_range6"
 					fi
 					if bool_enabled "$ipv4_proxy"; then
-						printf '\t\tip daddr %s %s tproxy ip to :%s meta mark set %s counter accept\n' "$fake_ip_range" "$udp_match" "$tproxy_port" "$PROXY_FWMARK"
+						if [ "$sb_tun" -eq 1 ]; then
+							printf '\t\tip daddr %s %s ct mark set %s tproxy ip to :%s meta mark set %s counter accept\n' "$fake_ip_range" "$udp_match" "$SINGBOX_BYPASS_FWMARK" "$tproxy_port" "$PROXY_FWMARK"
+						else
+							printf '\t\tip daddr %s %s tproxy ip to :%s meta mark set %s counter accept\n' "$fake_ip_range" "$udp_match" "$tproxy_port" "$PROXY_FWMARK"
+						fi
 					fi
 					if [ -n "$fake_ip_range6" ] && bool_enabled "$ipv6_proxy"; then
-						printf '\t\tip6 daddr %s %s tproxy ip6 to :%s meta mark set %s counter accept\n' "$fake_ip_range6" "$udp_match" "$tproxy_port" "$PROXY_FWMARK"
+						if [ "$sb_tun" -eq 1 ]; then
+							printf '\t\tip6 daddr %s %s ct mark set %s tproxy ip6 to :%s meta mark set %s counter accept\n' "$fake_ip_range6" "$udp_match" "$SINGBOX_BYPASS_FWMARK" "$tproxy_port" "$PROXY_FWMARK"
+						else
+							printf '\t\tip6 daddr %s %s tproxy ip6 to :%s meta mark set %s counter accept\n' "$fake_ip_range6" "$udp_match" "$tproxy_port" "$PROXY_FWMARK"
+						fi
 					fi
 				fi
 			fi
@@ -904,11 +938,11 @@ generate_atomic_table() {
 			bool_enabled "$bypass_china" && printf '\t\tmeta nfproto ipv4 ip daddr @clashoo_china %s\n' "$bypass_action"
 			printf '\t}\n\n'
 
-			# Fix source IP when router-local sockets initially pick TUN's 198.18.0.1 before
-			# output_mangle reroutes them to table main via fwmark 0x163.
+			# Fix source IP when router-local sockets initially pick TUN's 198.18.0.1 / 172.19.0.1 before
+			# output_mangle reroutes them to table main via fwmark bypass.
 			printf '\tchain postrouting_nat {\n'
 			printf '\t\ttype nat hook postrouting priority srcnat; policy accept;\n'
-			printf '\t\tmeta mark %s ip saddr 198.18.0.0/30 oifname != { "Meta", "utun", "tun0" } masquerade\n' "$bypass_mark"
+			printf '\t\tmeta mark %s ip saddr { 198.18.0.0/30, 172.19.0.0/30 } oifname != { "Meta", "utun", "tun0" } masquerade\n' "$bypass_mark"
 			printf '\t\tmeta mark %s ip6 saddr fdfe:dcba:9876::/126 oifname != { "Meta", "utun", "tun0" } masquerade\n' "$bypass_mark"
 			printf '\t}\n\n'
 		fi
@@ -924,14 +958,15 @@ generate_atomic_table() {
 				printf '\t\tmeta l4proto udp udp dport 853 counter reject with icmpx type port-unreachable\n'
 			fi
 			if bool_enabled "$block_quic"; then
-				if [ "$enhanced_mode" = "fake-ip" ]; then
-					printf '\t\tip daddr %s udp dport 443 counter reject with icmpx type port-unreachable\n' "$fake_ip_range"
-					[ -n "$fake_ip_range6" ] && printf '\t\tip6 daddr %s udp dport 443 counter reject with icmpx type port-unreachable\n' "$fake_ip_range6"
+				printf '\t\tmeta nfproto ipv4 ip daddr @clashoo_localnetwork return\n'
+				if [ -n "$fake_ip_range6" ]; then
+					printf '\t\tmeta nfproto ipv6 ip6 daddr { ::1/128, fc00::/7, fe80::/10, ff00::/8 } ip6 daddr != %s return\n' "$fake_ip_range6"
 				else
-					bool_enabled "$bypass_china" && printf '\t\tip daddr @clashoo_china return\n'
-					bool_enabled "$bypass_china_ipv6" && printf '\t\tip6 daddr @clashoo_china6 return\n'
-					printf '\t\tudp dport 443 counter reject with icmpx type port-unreachable\n'
+					printf '\t\tmeta nfproto ipv6 ip6 daddr { ::1/128, fc00::/7, fe80::/10, ff00::/8 } return\n'
 				fi
+				bool_enabled "$bypass_china" && printf '\t\tip daddr @clashoo_china return\n'
+				bool_enabled "$bypass_china_ipv6" && printf '\t\tip6 daddr @clashoo_china6 return\n'
+				printf '\t\tudp dport 443 counter reject with icmpx type port-unreachable\n'
 			fi
 			printf '\t}\n'
 		fi
@@ -950,6 +985,7 @@ generate_atomic_table() {
 
 remove_fw4_tun_accept() {
 	local chain handle
+	rm -f "${NFT_DIR}/fw4_tun_input.nft" "${NFT_DIR}/fw4_tun_forward.nft" >/dev/null 2>&1 || true
 	nft list table inet fw4 >/dev/null 2>&1 || return 0
 	for chain in input forward; do
 		for handle in $(nft -a list chain inet fw4 "$chain" 2>/dev/null | awk '/"clashoo_tun"/{print $NF}'); do
@@ -961,6 +997,11 @@ remove_fw4_tun_accept() {
 apply_fw4_tun_accept() {
 	remove_fw4_tun_accept
 	[ "${_GEN_IS_TUN:-0}" -eq 1 ] || return 0
+	# Persist TUN accept rules in tmpfs for /usr/share/nftables.d/chain-pre/{input,forward}/99-clashoo-tun.nft
+	# so any subsequent fw4 reload (WAN/PPPoE redial, LuCI firewall save) atomically includes them.
+	mkdir -p "$NFT_DIR" >/dev/null 2>&1 || true
+	printf 'iifname { "Meta", "utun", "tun0" } accept comment "clashoo_tun"\n' > "${NFT_DIR}/fw4_tun_input.nft"
+	printf 'iifname { "Meta", "utun", "tun0" } accept comment "clashoo_tun"\noifname { "Meta", "utun", "tun0" } accept comment "clashoo_tun"\n' > "${NFT_DIR}/fw4_tun_forward.nft"
 	nft list table inet fw4 >/dev/null 2>&1 || return 0
 	# OpenWrt fw4 drops/rejects traffic from unmanaged interfaces (Meta/utun/tun0) in input/forward,
 	# which breaks Mihomo mixed/system TUN TCP sockets and LAN->TUN forwarding. Insert targeted
@@ -995,7 +1036,7 @@ apply_policy_routes() {
 			ip rule add fwmark "$PROXY_FWMARK" table "$PROXY_ROUTE_TABLE" >/dev/null 2>&1 || true
 		ip route show table "$PROXY_ROUTE_TABLE" 2>/dev/null | grep -q 'local 0.0.0.0/0 dev lo' ||
 			ip route add local 0.0.0.0/0 dev lo table "$PROXY_ROUTE_TABLE" >/dev/null 2>&1 || true
-		if bool_enabled "${_GEN_IPV6_PROXY:-1}"; then
+		if bool_enabled "${_GEN_IPV6_PROXY:-0}"; then
 			ip -6 rule show 2>/dev/null | grep -q "fwmark ${PROXY_FWMARK}.*lookup ${route_table_dec}" ||
 				ip -6 rule add fwmark "$PROXY_FWMARK" table "$PROXY_ROUTE_TABLE" >/dev/null 2>&1 || true
 			ip -6 route show table "$PROXY_ROUTE_TABLE" 2>/dev/null | grep -q 'local default dev lo' ||
@@ -1045,6 +1086,16 @@ remove_rules() {
 	cleanup_legacy_fw4_includes
 }
 
+sync_tun_accept() {
+	local tcp_mode udp_mode
+	nft list table inet "$NFT_TABLE" >/dev/null 2>&1 || return 0
+	tcp_mode="$(config_tcp_mode)"
+	udp_mode="$(config_udp_mode)"
+	_GEN_IS_TUN=0
+	tun_active_for "$tcp_mode" "$udp_mode" && _GEN_IS_TUN=1
+	apply_fw4_tun_accept
+}
+
 case "${1:-}" in
 	apply)
 		apply_rules
@@ -1052,8 +1103,11 @@ case "${1:-}" in
 	remove)
 		remove_rules
 		;;
+	sync-tun)
+		sync_tun_accept
+		;;
 	*)
-		echo "Usage: $0 {apply|remove}" >&2
+		echo "Usage: $0 {apply|remove|sync-tun}" >&2
 		exit 1
 		;;
 esac
