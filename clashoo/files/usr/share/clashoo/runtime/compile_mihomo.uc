@@ -591,6 +591,9 @@ if (filter_mode != 'whitelist') {
 	// Put bundled local cn_domain near the front so cold-start DNS hits local cn.mrs in 0ms
 	// without waiting for remote rule-providers to finish downloading.
 	if (!has_cn) unshift(raw_filters, 'rule-set:cn_domain');
+	// Carrier VoWiFi ePDG requires real IP resolution for IKEv2/IPsec tunnels.
+	if (index(raw_filters, '+.3gppnetwork.org') < 0)
+		push(raw_filters, '+.3gppnetwork.org');
 	// Skip Fake-IP for DoH/DDR canary domains so nameserver-policy returns real NXDOMAIN.
 	if (leak_protect) {
 		for (let canary in ['use-application-dns.net', 'mask.icloud.com', 'mask-h2.icloud.com', '_dns.resolver.arpa'])
@@ -804,17 +807,26 @@ if (enhanced_mode == 'fake-ip' && length(doc.rules) > 2) {
 	}
 }
 
-// UDP fallback guard after MATCH: never silently fall through to DIRECT when a proxy lacks UDP
-// (prevents WebRTC STUN/UDP real-IP leaks, QUIC 443 stalls, and NXDOMAIN UDP spam)
+// Post-MATCH UDP fallback guard when the active proxy lacks UDP support:
+// Reject only leak/stall surfaces (QUIC 443 + standard WebRTC STUN/TURN ports)
+// so carrier VoWiFi (UDP 500/4500), NTP (UDP 123), WireGuard, and calls are never broken.
 let eff_udp = length(effective_udp_mode) ? effective_udp_mode : udp_mode;
 if (eff_udp != 'off' && length(doc.rules)) {
+	let guards = [];
 	if (leak_protect) {
-		if (index(doc.rules, 'NETWORK,UDP,REJECT') < 0)
-			push(doc.rules, 'NETWORK,UDP,REJECT');
+		guards = [
+			'AND,((NETWORK,UDP),(DST-PORT,443)),REJECT',
+			'AND,((NETWORK,UDP),(DST-PORT,3478)),REJECT',
+			'AND,((NETWORK,UDP),(DST-PORT,3479)),REJECT',
+			'AND,((NETWORK,UDP),(DST-PORT,5349)),REJECT',
+			'AND,((NETWORK,UDP),(DST-PORT,19302-19309)),REJECT'
+		];
 	} else if (ab('sniffer_streaming', true) && !ab('block_quic', false)) {
-		let guard = 'AND,((NETWORK,UDP),(DST-PORT,443)),REJECT';
-		if (index(doc.rules, guard) < 0)
-			push(doc.rules, guard);
+		guards = ['AND,((NETWORK,UDP),(DST-PORT,443)),REJECT'];
+	}
+	for (let rule in guards) {
+		if (index(doc.rules, rule) < 0)
+			push(doc.rules, rule);
 	}
 }
 

@@ -438,7 +438,7 @@ html[data-darkmode="true"] .cl-wrap .cl-mode-tag {
 }
 
 .cl-wrap.cl-config-page .cl-panel .cbi-section > h3 {
-  font-size: 1.15rem !important;
+  font-size: 14px !important;
   font-weight: 600 !important;
   color: var(--title-color, var(--cl-title-color));
   margin-bottom: 12px !important;
@@ -447,7 +447,7 @@ html[data-darkmode="true"] .cl-wrap .cl-mode-tag {
 /* Title typography normalization: match template on Config(Proxy/DNS) + System pages */
 .cl-wrap.cl-config-page .cl-section h4,
 .cl-wrap.cl-config-page .cl-panel .cbi-section > h3 {
-  font-size: 1.15rem !important;
+  font-size: 14px !important;
   line-height: 1.35 !important;
   font-weight: 600 !important;
   color: var(--title-color, var(--cl-title-color)) !important;
@@ -457,9 +457,9 @@ html[data-darkmode="true"] .cl-wrap .cl-mode-tag {
 
 .cl-wrap.cl-system-page .cl-section h4,
 .cl-wrap.cl-system-page .cl-panel .cbi-section > h3 {
-  font-size: 15px !important;
+  font-size: 14px !important;
   line-height: 1.35 !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   color: var(--cl-title-color, inherit) !important;
   opacity: 1 !important;
   letter-spacing: 0 !important;
@@ -1185,8 +1185,8 @@ html[data-bs-theme="dark"] .cl-wrap .cl-live-num {
 .cl-wrap.cl-config-page .cbi-section > h3,
 .cl-wrap.cl-overview-page .cl-card .lbl {
   color: var(--title-color, var(--cl-title-color)) !important;
-  font-size: 0.95rem !important;
-  font-weight: 500 !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
   letter-spacing: 0 !important;
 }
 
@@ -1556,11 +1556,17 @@ html[data-bs-theme="dark"] .cl-wrap .cl-live-num {
   background: transparent !important;
   border: 0 !important;
   box-shadow: none !important;
-  padding: 16px 20px !important;
-  font-size: 0.95rem !important;
+  padding: 0 !important;
+  font-size: 14px !important;
   font-weight: 600 !important;
+  line-height: 1.4 !important;
   color: var(--title-color, var(--cl-title-color)) !important;
   opacity: 1 !important;
+}
+
+.cl-wrap.cl-config-page .cbi-section.cl-collapsible.cl-closed > h3,
+.cl-wrap.cl-config-page .cl-section.cl-collapsible.cl-closed > h4 {
+  margin-bottom: 0 !important;
 }
 
 .cl-wrap.cl-config-page #cl-panel-subs .cl-section > h4::before,
@@ -1697,7 +1703,7 @@ html[data-bs-theme="dark"] .cl-wrap .cl-live-num {
   background: transparent !important;
   border: 0 !important;
   box-shadow: none !important;
-  font-size: 0.95rem !important;
+  font-size: 14px !important;
   font-weight: 600 !important;
   color: var(--title-color, var(--cl-title-color)) !important;
   opacity: 1 !important;

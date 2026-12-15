@@ -50,7 +50,7 @@ var CSS = [
   '.cl-sub-expire.cl-expire-soon{color:#f59e0b}',
   '.cl-btn-sm{padding:4px 10px;font-size:12px;border-radius:4px;cursor:pointer}',
   '.cl-section{margin-bottom:24px}',
-  '.cl-section h4{font-size:1.15rem;font-weight:600;margin-bottom:10px;color:var(--title-color,var(--cl-muted));opacity:.95}',
+  '.cl-section h4{font-size:14px;font-weight:600;margin-bottom:10px;color:var(--title-color,var(--cl-muted));opacity:.95}',
   /* constrain form inputs on desktop, table stays full-width */
   '.cl-form-wrap{max-width:640px}',
   '.cl-file-list{display:flex;flex-direction:column;gap:10px;margin-top:10px}',
@@ -1711,7 +1711,7 @@ return view.extend({
       self._buildSbWizardPanel());
     panelEls['wizard'] = wizardPanel;
 
-    var proxyPanel = E('div', { 'class': 'cl-panel' + (this._sbTab === 'proxy' ? ' active' : ''), id: 'cl-panel-sb-proxy' }, []);
+    var proxyPanel = E('div', { 'class': 'cl-panel' + (this._sbTab === 'proxy' ? ' active' : ''), id: 'cl-panel-proxy' }, []);
     self._buildProxyForm(proxyPanel);
     panelEls['proxy'] = proxyPanel;
 
