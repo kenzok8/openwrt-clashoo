@@ -305,14 +305,6 @@ function local_rule_set_path(tag) {
 	return '';
 }
 
-function keep_remote_rule_set(rs) {
-	// sing-box aborts start when an uncached remote rule-set fails its first download, so keep
-	// only URLs we can rewrite to the CN-reachable jsDelivr mirror; drop the rest as before.
-	if (!rs || !s_len(rs.url || ''))
-		return false;
-	return match(normalize_rule_set_url(rs.url), /^https:\/\/cdn\.jsdelivr\.net\//) != null;
-}
-
 function normalize_rule_set_url(url) {
 	url = url || '';
 	url = replace(url, /^https:\/\/gh-proxy\.com\//, '');
@@ -323,6 +315,14 @@ function normalize_rule_set_url(url) {
 	if (m)
 		return 'https://cdn.jsdelivr.net/gh/' + m[1] + '/' + m[2] + '@' + m[3] + '/' + m[4];
 	return url;
+}
+
+function keep_remote_rule_set(rs) {
+	// sing-box aborts start when an uncached remote rule-set fails its first download, so keep
+	// only URLs we can rewrite to the CN-reachable jsDelivr mirror; drop the rest as before.
+	if (!rs || !s_len(rs.url || ''))
+		return false;
+	return match(normalize_rule_set_url(rs.url), /^https:\/\/cdn\.jsdelivr\.net\//) != null;
 }
 
 function has_route_rule_set(tag) {
