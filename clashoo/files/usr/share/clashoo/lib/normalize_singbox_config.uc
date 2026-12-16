@@ -539,6 +539,12 @@ function apply_dns_from_uci() {
 		push(rules, { query_type: ['AAAA'], action: 'predefined', rcode: 'NOERROR' });
 	}
 
+	// Carrier VoWiFi ePDG requires real IP resolution so IPsec bypasses TUN/TProxy cleanly.
+	push(rules, {
+		domain_suffix: ['3gppnetwork.org'],
+		server: 'dns_direct'
+	});
+
 	if (enhanced == 'fake-ip') {
 		push(rules, {
 			query_type: ['A', 'AAAA'],

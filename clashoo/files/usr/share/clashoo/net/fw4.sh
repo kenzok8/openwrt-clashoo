@@ -625,7 +625,7 @@ generate_atomic_table() {
 	if tun_active_for "$tcp_mode" "$udp_mode"; then
 		is_tun=1
 		singbox_tun_active "$tcp_mode" "$udp_mode" && sb_tun=1
-		if lan_acl_enabled || bool_enabled "$bypass_china" || bool_enabled "$bypass_china_ipv6"; then
+		if lan_acl_enabled || bool_enabled "$bypass_china" || bool_enabled "$bypass_china_ipv6" || [ "$udp_mode" = "tun" ]; then
 			need_tun_bypass=1
 		fi
 	fi
@@ -853,6 +853,20 @@ generate_atomic_table() {
 
 			# L3 Cold-Path: first-packet local/FIB/CN/DSCP classification -> cached into ct mark.
 			render_common_bypasses "$fake_ip_range6" "$bypass_action"
+			# Carrier VoWiFi / IKEv2 IPsec (UDP 500/4500) bypasses userspace TUN/TProxy
+			# so core reloads and node switches never drop active Wi-Fi Calling tunnels.
+			if [ "$udp_mode" = "tun" ] || [ "$udp_mode" = "tproxy" ]; then
+				if [ "$enhanced_mode" = "fake-ip" ]; then
+					bool_enabled "$ipv4_proxy" && printf '\t\tmeta nfproto ipv4 ip daddr != %s udp dport { 500, 4500 } %s\n' "$fake_ip_range" "$bypass_action"
+					if [ -n "$fake_ip_range6" ] && bool_enabled "$ipv6_proxy"; then
+						printf '\t\tmeta nfproto ipv6 ip6 daddr != %s udp dport { 500, 4500 } %s\n' "$fake_ip_range6" "$bypass_action"
+					elif bool_enabled "$ipv6_proxy"; then
+						printf '\t\tmeta nfproto ipv6 udp dport { 500, 4500 } %s\n' "$bypass_action"
+					fi
+				else
+					printf '\t\tudp dport { 500, 4500 } %s\n' "$bypass_action"
+				fi
+			fi
 			bool_enabled "$bypass_china_ipv6" && printf '\t\tmeta nfproto ipv6 ip6 daddr @clashoo_china6 %s\n' "$bypass_action"
 			bool_enabled "$bypass_china" && printf '\t\tmeta nfproto ipv4 ip daddr @clashoo_china %s\n' "$bypass_action"
 			if [ -n "$dscp_elements" ]; then
