@@ -135,7 +135,7 @@ function has_valid_mmdb() {
 function has_valid_asn() {
 	for (let p in ['/etc/clashoo/ASN.mmdb', '/etc/clashoo/GeoLite2-ASN.mmdb']) {
 		let st = stat(p);
-		if (st && st.size >= 1000000) return true;
+		if (st && st.size >= 500000) return true;
 	}
 	return false;
 }
@@ -509,9 +509,12 @@ let lan_domain = s(uci.get('dhcp', '@dnsmasq[0]', 'domain'), 'lan');
 let lan_matchers = ['+.lan', '+.local', '+.arpa', 'localhost'];
 if (length(lan_domain) && lan_domain != 'lan')
 	push(lan_matchers, '+.' + lan_domain);
-for (let lm in lan_matchers)
-	if (dns['nameserver-policy'][lm] == null)
-		dns['nameserver-policy'][lm] = ['127.0.0.1:53'];
+// Forwarder mode (dnsmasq -> core) would loop back, so only when direct hijack is on.
+if (ab('dns_direct_hijack', false)) {
+	for (let lm in lan_matchers)
+		if (dns['nameserver-policy'][lm] == null)
+			dns['nameserver-policy'][lm] = ['127.0.0.1:53'];
+}
 
 // Closed-loop DNS leak protection
 if (leak_protect) {
@@ -520,12 +523,14 @@ if (leak_protect) {
 		dns['nameserver-policy'][canary] = 'rcode://name_error';
 
 	// Ensure default nameserver is overseas encrypted DNS (never domestic DNS for unmatched foreign domains).
+	// DoT/DoQ upstreams would hit the DST-PORT,853,REJECT rule below under respect-rules.
+	let usable_overseas = (srv) => !is_domestic_dns(srv) && !match(srv, /^(tls|quic):\/\/|:853(\/|#|$)/);
 	let overseas = [];
 	for (let srv in (uci_dns_roles['fallback'] || []))
-		if (!is_domestic_dns(srv)) push(overseas, srv);
+		if (usable_overseas(srv)) push(overseas, srv);
 	if (!length(overseas)) {
 		for (let srv in (uci_dns_roles['proxy-server-nameserver'] || []))
-			if (!is_domestic_dns(srv)) push(overseas, srv);
+			if (usable_overseas(srv)) push(overseas, srv);
 	}
 	if (!length(overseas))
 		overseas = ['https://1.1.1.1/dns-query', 'https://8.8.8.8/dns-query'];
@@ -783,9 +788,9 @@ if (leak_protect) {
 for (let cr in custom_rules)
 	push(prefix_rules, cr);
 if (length(prefix_rules)) {
-	let merged_rules = [];
-	for (let pr in prefix_rules) push(merged_rules, pr);
-	for (let r in doc.rules) push(merged_rules, r);
+	let merged_rules = [], seen = {};
+	for (let pr in prefix_rules) { push(merged_rules, pr); seen[pr] = true; }
+	for (let r in doc.rules) if (type(r) != 'string' || !seen[r]) push(merged_rules, r);
 	doc.rules = merged_rules;
 }
 

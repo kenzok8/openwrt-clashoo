@@ -1384,6 +1384,22 @@ if (!access(path, 'r')) return info;
 let raw = readfile(path) || '';
 if (!raw) return info;
 
+// config.yaml may be a symlink to the compiled single-line JSON runtime config.
+if (substr(ltrim(raw), 0, 1) == '{') {
+	let cfg = null;
+	try { cfg = json(raw); } catch (e) { return info; }
+	if (type(cfg) != 'object') return info;
+	if (cfg['external-controller'] != null) {
+		info.has_port = true;
+		info.port = parse_controller_port('' + cfg['external-controller'], '9090');
+	}
+	if (cfg.secret != null) {
+		info.has_secret = true;
+		info.secret = '' + cfg.secret;
+	}
+	return info;
+}
+
 for (let line in split(raw, '\n')) {
 	line = trim(line || '');
 	if (!line) continue;

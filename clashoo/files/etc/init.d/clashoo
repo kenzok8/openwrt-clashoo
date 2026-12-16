@@ -473,10 +473,6 @@ _log_runtime_error() {
 # exit status, or 124 when the watchdog fired (timed out).
 _run_with_timeout() {
 	local _to="$1"; shift
-	if command -v timeout >/dev/null 2>&1; then
-		timeout "$_to" "$@"
-		return $?
-	fi
 	local _pid _i=0
 	"$@" &
 	_pid=$!
@@ -1893,7 +1889,7 @@ _lan_dns_split_enabled() {
 	[ "$(uci -q get clashoo.config.ipv4_dns_hijack 2>/dev/null)" != "0" ] ||
 		[ "$(uci -q get clashoo.config.ipv6_dns_hijack 2>/dev/null)" != "0" ] || return 1
 	# Default direct-hijack routes LAN port 53 directly to core DNS, leaving dnsmasq untouched.
-	if [ "$(uci -q get clashoo.config.dns_direct_hijack 2>/dev/null)" != "0" ]; then
+	if [ "$(uci -q get clashoo.config.dns_direct_hijack 2>/dev/null)" = "1" ]; then
 		return 0
 	fi
 	_lan_acl_enabled
@@ -2215,7 +2211,7 @@ _has_valid_local_asn() {
 	for db_file in /etc/clashoo/ASN.mmdb /etc/clashoo/GeoLite2-ASN.mmdb; do
 		[ -f "$db_file" ] || continue
 		db_size=$(wc -c <"$db_file" 2>/dev/null)
-		[ -n "$db_size" ] && [ "$db_size" -ge 500000 ] && return 0
+		[ -n "$db_size" ] && [ "$db_size" -ge 500000 ] && return 0 # keep in sync with has_valid_asn() in compile_mihomo.uc
 	done
 
 	return 1
@@ -2314,7 +2310,8 @@ _start_prepare_config() {
 			_target="$CONFIG_YAML"
 		else
 			_src="$(uci -q get clashoo.config.use_config 2>/dev/null)"
-			[ -s "$_src" ] || _src="$CONFIG_YAML"
+			# A symlinked config.yaml points at our own compiled output; never recompile that.
+			[ -s "$_src" ] || { [ ! -L "$CONFIG_YAML" ] && _src="$CONFIG_YAML"; }
 			mkdir -p "$MIHOMO_RUNTIME_DIR" "$CLASH_CONFIG" >/dev/null 2>&1
 			_target="$MIHOMO_RUNTIME_CONFIG"
 		fi
@@ -2401,7 +2398,7 @@ _start_prepare_config() {
 			1|true) _ipv6_proxied=1 ;;
 			*) _ipv6_proxied=0 ;;
 		esac
-		if [ "${dns_leak_protect:-0}" = "1" ] && [ "$_ipv6_proxied" = "0" ]; then
+		if [ "${dns_leak_protect:-1}" = "1" ] && [ "$_ipv6_proxied" = "0" ]; then
 			_ipv6_value="false"
 		else
 			case "$(uci -q get clashoo.config.enable_ipv6 2>/dev/null)" in
@@ -2411,7 +2408,7 @@ _start_prepare_config() {
 			esac
 		fi
 		unset _ipv6_proxied
-		dns_mihomo_apply_leak_protect "$CONFIG_YAML" "${dns_leak_protect:-0}" "$_ipv6_value" >/dev/null 2>&1
+		dns_mihomo_apply_leak_protect "$CONFIG_YAML" "${dns_leak_protect:-1}" "$_ipv6_value" >/dev/null 2>&1
 		unset _ipv6_value
 	fi
 	smart_inject >/dev/null 2>&1
@@ -2896,7 +2893,6 @@ _mihomo_reload_restore() {
 	fi
 	if [ "$_peripheral_changed" = "1" ]; then
 		local _dst="$MIHOMO_RUNTIME_CONFIG"
-		[ -e "$_dst" ] || _dst="$CONFIG_YAML"
 		if _restore="$(mktemp "${MIHOMO_RUNTIME_DIR}/.reload-restore.XXXXXX")"; then
 			cp "$_previous" "$_restore" && mv -f "$_restore" "$_dst" || { rm -f "$_restore"; _failed=1; }
 		else
@@ -2965,10 +2961,12 @@ _reload_service_impl()
 			return $?
 		fi
 
-		local _candidate _previous _response _dns_backup _source _pf_rc _error _peripheral_changed _run_cfg _dns_before
+		local _candidate _previous _response _dns_backup _source _pf_rc _error _peripheral_changed _run_cfg _cur_cfg _dns_before
 		_error=""
+		# Commit only to tmpfs: falling back to $CONFIG_YAML would overwrite the user's source config.
 		_run_cfg="$MIHOMO_RUNTIME_CONFIG"
-		[ -s "$_run_cfg" ] || _run_cfg="$CONFIG_YAML"
+		_cur_cfg="$MIHOMO_RUNTIME_CONFIG"
+		[ -s "$_cur_cfg" ] || _cur_cfg="$CONFIG_YAML"
 		mkdir -p "$MIHOMO_RUNTIME_DIR" >/dev/null 2>&1
 		resolve_effective_tp_modes
 		_candidate="$(mktemp "${MIHOMO_RUNTIME_DIR}/.reload-candidate.XXXXXX")" || { _log_runtime_error "Mihomo reload failed: cannot stage candidate"; return 1; }
@@ -2979,7 +2977,7 @@ _reload_service_impl()
 		[ -s "$_source" ] || { [ -f "$CONFIG_YAML" ] && [ ! -L "$CONFIG_YAML" ] && _source="$CONFIG_YAML"; }
 		if [ ! -s "$_source" ]; then
 			_error="selected config is missing or empty"
-		elif ! cp "$_source" "$_candidate" || ! cp "$_run_cfg" "$_previous" ||
+		elif ! cp "$_source" "$_candidate" || ! cp "$_cur_cfg" "$_previous" ||
 			! _mihomo_reload_save_dns "$_dns_backup"; then
 			_error="cannot back up current config or DNS state"
 		elif ! ( CONFIG_YAML="$_candidate"; CLASHOO_RELOAD_CANDIDATE=1; _start_prepare_config ) >/dev/null 2>&1 ||

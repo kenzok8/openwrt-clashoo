@@ -145,7 +145,8 @@ config_enable_dns() {
 config_dns_direct_hijack() {
 	local v
 	v="$(uci_get clashoo.config.dns_direct_hijack)"
-	[ -n "$v" ] && printf '%s\n' "$v" || printf '1\n'
+	# Absent on upgraded configs: keep the old dnsmasq path; fresh installs ship '1'.
+	printf '%s\n' "${v:-0}"
 }
 
 config_dns_port() {
@@ -1014,16 +1015,44 @@ apply_fw4_tun_accept() {
 	# Persist TUN accept rules in tmpfs for /usr/share/nftables.d/chain-pre/{input,forward}/99-clashoo-tun.nft
 	# so any subsequent fw4 reload (WAN/PPPoE redial, LuCI firewall save) atomically includes them.
 	mkdir -p "$NFT_DIR" >/dev/null 2>&1 || true
+	# Never accept WAN -> TUN forwarding: auto-route would turn the router into an open
+	# proxy gateway for the upstream network. No WAN device found -> leave it to fw4 zones.
+	local wan_devs out_rule=""
+	wan_devs="$(tun_wan_devices || true)"
+	[ -z "$wan_devs" ] || out_rule="oifname { \"Meta\", \"utun\", \"tun0\" } iifname != { ${wan_devs} } accept comment \"clashoo_tun\""
 	printf 'iifname { "Meta", "utun", "tun0" } accept comment "clashoo_tun"\n' > "${NFT_DIR}/fw4_tun_input.nft"
-	printf 'iifname { "Meta", "utun", "tun0" } accept comment "clashoo_tun"\noifname { "Meta", "utun", "tun0" } accept comment "clashoo_tun"\n' > "${NFT_DIR}/fw4_tun_forward.nft"
+	{
+		printf 'iifname { "Meta", "utun", "tun0" } accept comment "clashoo_tun"\n'
+		if [ -n "$out_rule" ]; then printf '%s\n' "$out_rule"; fi
+	} > "${NFT_DIR}/fw4_tun_forward.nft"
 	nft list table inet fw4 >/dev/null 2>&1 || return 0
 	# OpenWrt fw4 drops/rejects traffic from unmanaged interfaces (Meta/utun/tun0) in input/forward,
 	# which breaks Mihomo mixed/system TUN TCP sockets and LAN->TUN forwarding. Insert targeted
 	# accept rules without restarting fw4 (0ms disruption) and remove them cleanly on stop.
 	nft insert rule inet fw4 input iifname '{ "Meta", "utun", "tun0" }' accept comment '"clashoo_tun"' >/dev/null 2>&1 || true
 	nft insert rule inet fw4 forward iifname '{ "Meta", "utun", "tun0" }' accept comment '"clashoo_tun"' >/dev/null 2>&1 || true
-	nft insert rule inet fw4 forward oifname '{ "Meta", "utun", "tun0" }' accept comment '"clashoo_tun"' >/dev/null 2>&1 || true
+	if [ -n "$out_rule" ]; then
+		nft insert rule inet fw4 forward "$out_rule" >/dev/null 2>&1 || true
+	fi
 }
+
+# Quoted, comma-separated L3 devices of the IPv4/IPv6 upstream interfaces.
+tun_wan_devices() (
+	set +eu
+	iface=""; dev=""; list=""
+	[ -r /lib/functions/network.sh ] || exit 0
+	. /lib/functions/network.sh
+	network_flush_cache
+	for fn in network_find_wan network_find_wan6; do
+		iface=""; dev=""
+		$fn iface 2>/dev/null || continue
+		network_get_device dev "$iface" 2>/dev/null || continue
+		[ -n "$dev" ] || continue
+		case ",${list}," in *",\"${dev}\","*) continue ;; esac
+		list="${list:+${list}, }\"${dev}\""
+	done
+	printf '%s' "$list"
+)
 
 remove_policy_routes() {
 	local dnsmasq_uid

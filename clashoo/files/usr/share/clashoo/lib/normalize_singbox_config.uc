@@ -306,9 +306,11 @@ function local_rule_set_path(tag) {
 }
 
 function keep_remote_rule_set(rs) {
-	// Keep remote rule-sets (rewritten to fast CDN mirror with DIRECT detour)
-	// so sing-box routing groups stay functional even before local .srs cache exists.
-	return rs && s_len(rs.url || '') > 0;
+	// sing-box aborts start when an uncached remote rule-set fails its first download, so keep
+	// only URLs we can rewrite to the CN-reachable jsDelivr mirror; drop the rest as before.
+	if (!rs || !s_len(rs.url || ''))
+		return false;
+	return match(normalize_rule_set_url(rs.url), /^https:\/\/cdn\.jsdelivr\.net\//) != null;
 }
 
 function normalize_rule_set_url(url) {
@@ -520,11 +522,14 @@ function apply_dns_from_uci() {
 		});
 	}
 
-	// Forward local LAN/DHCP/PTR domains to local dnsmasq.
-	push(rules, {
-		domain_suffix: ['.lan', '.local', '.arpa', 'localhost'],
-		server: 'dns_lan'
-	});
+	// Forward local LAN/DHCP/PTR domains to local dnsmasq, only when LAN :53 bypasses dnsmasq;
+	// in forwarder mode dnsmasq already forwards to the core, so this would loop.
+	if (opt_bool(uci_opt('dns_direct_hijack', '0'), false)) {
+		push(rules, {
+			domain_suffix: ['.lan', '.local', '.arpa', 'localhost'],
+			server: 'dns_lan'
+		});
+	}
 
 	// Closed-loop fail-closed DNS model:
 	// 1) Domestic CN domains resolve to real IPs via dns_direct (so firewall bypasses core).
@@ -546,8 +551,11 @@ function apply_dns_from_uci() {
 	});
 
 	if (enhanced == 'fake-ip') {
+		// fakeip has no inet6_range without enable_ipv6 and would SERVFAIL AAAA; answer empty instead.
+		if (!enable_ipv6 && !(leak_protect && !ipv6_proxy))
+			push(rules, { query_type: ['AAAA'], action: 'predefined', rcode: 'NOERROR' });
 		push(rules, {
-			query_type: ['A', 'AAAA'],
+			query_type: enable_ipv6 ? ['A', 'AAAA'] : ['A'],
 			server: 'dns_fakeip'
 		});
 	}

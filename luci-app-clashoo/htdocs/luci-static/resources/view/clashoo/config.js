@@ -1571,7 +1571,7 @@ return view.extend({
     s = m.section(form.NamedSection, 'config', 'clashoo', _("Advanced DNS"));
     s.addremove = false;
     o = s.option(form.Flag,        'dns_direct_hijack', _("Direct Core DNS Hijack"));
-    o.default = '1'; o.rmempty = false;
+    o.default = '0'; o.rmempty = false;
     o.description = _("Send LAN port 53 straight to core DNS; .lan queries still resolve via dnsmasq.");
     o.depends('enable_dns', '1');
     o = s.option(form.Flag,        'dnsforwader',       _("Force DNS Forwarding"));
