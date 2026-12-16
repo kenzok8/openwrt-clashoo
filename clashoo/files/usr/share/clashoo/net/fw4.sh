@@ -1016,10 +1016,16 @@ apply_fw4_tun_accept() {
 	# so any subsequent fw4 reload (WAN/PPPoE redial, LuCI firewall save) atomically includes them.
 	mkdir -p "$NFT_DIR" >/dev/null 2>&1 || true
 	# Never accept WAN -> TUN forwarding: auto-route would turn the router into an open
-	# proxy gateway for the upstream network. No WAN device found -> leave it to fw4 zones.
-	local wan_devs out_rule=""
+	# proxy gateway for the upstream network. One-armed bypass router (lan only, no separate
+	# WAN): allow just LAN -> TUN. Neither found -> leave it to fw4 zones.
+	local wan_devs lan_dev out_rule=""
 	wan_devs="$(tun_wan_devices || true)"
-	[ -z "$wan_devs" ] || out_rule="oifname { \"Meta\", \"utun\", \"tun0\" } iifname != { ${wan_devs} } accept comment \"clashoo_tun\""
+	lan_dev="$(tun_lan_device || true)"
+	if [ -n "$wan_devs" ]; then
+		out_rule="oifname { \"Meta\", \"utun\", \"tun0\" } iifname != { ${wan_devs} } accept comment \"clashoo_tun\""
+	elif [ -n "$lan_dev" ]; then
+		out_rule="oifname { \"Meta\", \"utun\", \"tun0\" } iifname \"${lan_dev}\" accept comment \"clashoo_tun\""
+	fi
 	printf 'iifname { "Meta", "utun", "tun0" } accept comment "clashoo_tun"\n' > "${NFT_DIR}/fw4_tun_input.nft"
 	{
 		printf 'iifname { "Meta", "utun", "tun0" } accept comment "clashoo_tun"\n'
@@ -1036,18 +1042,31 @@ apply_fw4_tun_accept() {
 	fi
 }
 
+tun_lan_device() (
+	set +eu
+	lan_dev=""
+	[ -r /lib/functions/network.sh ] || exit 0
+	. /lib/functions/network.sh
+	network_get_device lan_dev lan 2>/dev/null
+	printf '%s' "$lan_dev"
+)
+
 # Quoted, comma-separated L3 devices of the IPv4/IPv6 upstream interfaces.
+# On a one-armed bypass router the default route sits on lan; that is not a WAN.
 tun_wan_devices() (
 	set +eu
-	iface=""; dev=""; list=""
+	iface=""; dev=""; list=""; lan_dev=""
 	[ -r /lib/functions/network.sh ] || exit 0
 	. /lib/functions/network.sh
 	network_flush_cache
+	network_get_device lan_dev lan 2>/dev/null
 	for fn in network_find_wan network_find_wan6; do
 		iface=""; dev=""
 		$fn iface 2>/dev/null || continue
+		[ "$iface" = "lan" ] && continue
 		network_get_device dev "$iface" 2>/dev/null || continue
 		[ -n "$dev" ] || continue
+		[ -n "$lan_dev" ] && [ "$dev" = "$lan_dev" ] && continue
 		case ",${list}," in *",\"${dev}\","*) continue ;; esac
 		list="${list:+${list}, }\"${dev}\""
 	done
