@@ -48,8 +48,10 @@ var CSS = [
     '.cl-service-switch.is-on{background:rgba(74,160,101,.52)}',
     '.cl-service-switch.is-on .cl-service-knob{transform:translateX(22px)}',
     '.cl-service-switch:disabled{opacity:.48;cursor:not-allowed}',
-    '.cl-controls{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}',
-  '.cl-ctrl{border:0 !important;border-radius:8px;padding:10px 12px;box-shadow:none !important;background:rgba(128,128,128,.04)}',
+    '.cl-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}',
+    '.cl-ctrl{border:0 !important;border-radius:8px;padding:10px 12px;box-shadow:none !important;background:rgba(128,128,128,.04)}',
+    '@media (max-width:1360px){.cl-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}',
+    '@media (max-width:600px){.cl-controls{grid-template-columns:1fr}}',
   '.cl-ctrl label{display:block;font-size:11px;opacity:.55;margin-bottom:6px}',
   '.cl-ctrl select{width:100%;font-size:13px;box-sizing:border-box}',
   '.cl-ctrl-row{display:flex;gap:6px;align-items:center}',
@@ -252,6 +254,8 @@ return view.extend({
   _accessRefreshing: false,
   _coreSwitchBusy: false,
   _coreSwitchMsg: '',
+  _svcMsg: '',
+  _coreSwitchTarget: '',
   _rtHistory: null,
 
   _lastAc:      null,
@@ -348,10 +352,10 @@ return view.extend({
       var link = document.createElement('link');
       link.id = 'cl-css-ext';
       link.rel = 'stylesheet';
-      link.href = L.resource('view/clashoo/clashoo.css') + '?v=20260806a1';
+      link.href = L.resource('view/clashoo/clashoo.css') + '?v=20261215a2';
       document.head.appendChild(link);
     } else {
-      document.getElementById('cl-css-ext').href = L.resource('view/clashoo/clashoo.css') + '?v=20260806a1';
+      document.getElementById('cl-css-ext').href = L.resource('view/clashoo/clashoo.css') + '?v=20261215a2';
     }
 
     this._lastSt      = st;
@@ -565,7 +569,7 @@ return view.extend({
     wrap.appendChild(this._proxyTriggerBtn());
   },
 
-  _showCoreSwitchHint: function (msg) {
+  _showCoreSwitchHint: function (msg, ms) {
     var self = this;
     self._coreSwitchMsg = msg;
     self._refreshCoreSwitch();
@@ -574,7 +578,7 @@ return view.extend({
         self._coreSwitchMsg = '';
         self._refreshCoreSwitch();
       }
-    }, 3500);
+    }, ms || 3500);
   },
 
   _switchCore: function (targetCore) {
@@ -615,54 +619,76 @@ return view.extend({
       targetLabel = 'mihomo';
     }
 
+    var prevPid = (self._lastSt && self._lastSt.pid) || 0;
+    var hint = '';
+    var hintMs = 0;
+
     self._coreSwitchBusy = true;
+    self._coreSwitchTarget = targetCore;   /* 按钮先高亮目标内核，不等后端返回 */
     self._coreSwitchMsg = _("Switching to ") + targetLabel + '...';
     self._refreshCoreSwitch();
 
     return clashoo.setCore(rpcCore, nextDcore, 'apply')
       .then(function (r) {
         if (r && r.success === false && r.error === 'smart_core_missing') {
-          self._showCoreSwitchHint(_("Smart core not detected; updating the model will not install the core. Download the Smart build from the System page."));
-          throw { soft: true };
+          hint = _("Smart core not detected; updating the model will not install the core. Download the Smart build from the System page.");
+          return;
         }
         if (r && r.success === false && (r.error === 'singbox_core_missing' || r.error === 'singbox_stable_missing' || r.error === 'singbox_alpha_missing')) {
-          self._showCoreSwitchHint(_("sing-box core not detected; download sing-box from the System page"));
-          throw { soft: true };
+          hint = _("sing-box core not detected; download sing-box from the System page");
+          return;
         }
-        if (r && r.success === false)
-          throw new Error(r.message || _("Core switch failed"));
+        if (r && r.success === false && r.error === 'singbox_profile_missing') {
+          hint = _("No sing-box profile available, the current core keeps running. Stop the service, switch to sing-box, then import one on the Configuration page.");
+          hintMs = 10000;
+          return;
+        }
+        if (!r || r.success !== true)
+          throw new Error((r && r.message) || _("Core switch failed"));
         self._lastSt = self._lastSt || {};
         self._lastSt.core_type = rpcCore;
         self._lastSt.dcore = nextDcore;          /* 乐观更新，避免重绘前 uci 缓存滞后 */
-        if (!r || !r.restarting) {
-          self._lastSt.running = false;
-          self._lastSt.health_status = 'stopped';
-        }
-        return r;
-      })
-      .then(function (r) {
-        /* set_core auto-enables smart_auto_switch; init.d at boot
-         * smart_inject 会把 url-test/load-balance 转成 Smart 策略，无需手动操作。 */
-        if (!r || !r.restarting)
-          self._coreSwitchMsg = _("Switched to ") + targetLabel + _(", click Start to take effect");
-        self._refreshCoreSwitch();
-        return new Promise(function (resolve) { setTimeout(resolve, 500); });
-      })
-      .then(function () { return self._pollStatus(); })
-      .catch(function (e) {
-        if (e && e.soft)
+        if (!r.restarting) {
+          hint = _("Switched to ") + targetLabel + _(", click Start to take effect");
           return;
+        }
+        return self._waitCoreSwitch(r.pid_before || prevPid).then(function () {
+          hint = _("Switched to ") + targetLabel;
+        });
+      })
+      .catch(function (e) {
         /* card already surfaces this via _coreSwitchMsg; no toast needed */
-        self._coreSwitchMsg = _("Switch failed: ") + (e.message || e);
-        self._refreshCoreSwitch();
+        hint = _("Switch failed: ") + (e.message || e);
       })
       .then(function () {
         self._coreSwitchBusy = false;
-        setTimeout(function () {
-          self._coreSwitchMsg = '';
-          self._refreshCoreSwitch();
-        }, 900);
+        self._coreSwitchTarget = '';
+        self._lastRenderSig = null;   /* 状态卡被进度文字覆盖过，强制重建 */
+        self._showCoreSwitchHint(hint, hintMs);
+        return L.resolveDefault(self._pollOverview(true));
       });
+  },
+
+  /* 重启是异步的，旧内核会先继续运行一会儿；等 PID 换成新内核才算切换完成 */
+  _waitCoreSwitch: function (prevPid) {
+    var self = this;
+    var started = Date.now();
+    var maxWait = 60000;
+
+    function pollOnce() {
+      return L.resolveDefault(clashoo.status(), {}).then(function (st) {
+        st = st || {};
+        if (st.running === true && st.pid > 0 && st.pid !== prevPid)
+          return;
+        if (st.start_error)
+          throw new Error(self._friendlyHealth(st.start_error) || _("Core did not start. Check System → Log."));
+        if (Date.now() - started >= maxWait)
+          throw new Error(_("Core did not start. Check System → Log."));
+        self._showOpMsg(st.running === false ? _("Starting core…") : _("Stopping…"));
+        return new Promise(function (resolve) { setTimeout(resolve, 500); }).then(pollOnce);
+      });
+    }
+    return pollOnce();
   },
 
   /* Inline panel-update feedback: button shows progress, status span shows result.
@@ -722,7 +748,7 @@ return view.extend({
 
   _renderCoreSwitch: function (st) {
     var self = this;
-    var effective = this._effectiveCore(st);
+    var effective = this._coreSwitchTarget || this._effectiveCore(st);
     var note = this._coreSwitchMsg || '';
 
     var mkBtn = function (core, label) {
@@ -764,11 +790,9 @@ return view.extend({
   _panelLabel: function (name) {
     var map = {
       metacubexd: 'MetaCubeXD',
-      yacd: 'YACD',
-      zashboard: 'Zashboard',
-      razord: 'Razord'
+      zashboard: 'Zashboard'
     };
-    return map[name] || name || _("Panel");
+    return map[name] || 'Zashboard';
   },
 
   _renderServiceSwitch: function (st) {
@@ -813,6 +837,8 @@ return view.extend({
       statusChildren.push(E('span', { 'class': 'cl-status-note cl-status-note-fail' }, _("Health check failed")));
     else if (running && health === 'pass')
       statusChildren.push(E('span', { 'class': 'cl-status-note cl-status-note-pass' }, _("Health check passed")));
+    if (this._svcMsg)
+      statusChildren = [E('span', { 'class': 'cl-status-note cl-status-note-fail' }, this._svcMsg)];
     var statusEl = E('span', { id: 'cl-status-val' }, statusChildren);
 
     return [
@@ -836,6 +862,23 @@ return view.extend({
     if (!el) return;
     el.innerHTML = '';
     el.appendChild(E('span', { 'class': 'cl-op-msg' }, msg));
+  },
+
+  /* 启动被拦或失败的原因就地显示在开关旁，几秒后恢复状态文字 */
+  _showSvcHint: function (msg) {
+    var self = this;
+    var el = document.getElementById('cl-status-val');
+    self._svcMsg = msg;
+    if (el) {
+      el.innerHTML = '';
+      el.appendChild(E('span', { 'class': 'cl-status-note cl-status-note-fail' }, msg));
+    }
+    setTimeout(function () {
+      if (self._svcMsg !== msg) return;
+      self._svcMsg = '';
+      self._lastRenderSig = null;
+      if (!self._busy) self._pollOverview(true);
+    }, 6000);
   },
 
   /* Schedule message animation: space messages evenly over (totalMs - tailMs) */
@@ -1408,8 +1451,8 @@ return view.extend({
       return {
         tone: 'red',
         bars: 1,
-        text: (probe && probe.code === 'skip') ? 'Core down' :
-          ((probe && probe.code && probe.code !== '000') ? 'Offline' : 'Timeout'),
+        text: (probe && probe.code === 'skip') ? _("Stopped") :
+          ((probe && probe.code && probe.code !== '000') ? _("Offline") : _("Timeout")),
         offline: true
       };
 
@@ -1579,6 +1622,7 @@ return view.extend({
     var udpMode   = String(st.udp_mode || tcpMode).toLowerCase();
     var stackMode = String(st.stack || '').toLowerCase();
     var enhancedMode = String(st.enhanced_mode || 'fake-ip').toLowerCase();
+    var isSingbox = String(st.core_type || '').toLowerCase() === 'singbox';
     var tpMode    = 'custom';
 
     if (st.core_is_ebpf)
@@ -1587,15 +1631,16 @@ return view.extend({
       tpMode = 'tun-mixed';
     else if (tcpMode === 'tun' && udpMode === 'tun' && stackMode === 'gvisor')
       tpMode = 'tun-gvisor';
-    else if (tcpMode === 'tun' && udpMode === 'tun' && stackMode === 'mips')
+    else if (tcpMode === 'tun' && udpMode === 'tun' && stackMode === 'mips' && !isSingbox)
       tpMode = 'tun-mips';
     else if (tcpMode === 'tun' && udpMode === 'tun')
       tpMode = 'tun-system';
     else if (tcpMode === 'redirect' && udpMode === 'tproxy')
       tpMode = enhancedMode === 'redir-host' ? 'redir-host' : 'fake-ip';
-    var panelType = st.panel_type  || 'zashboard';
+    var rawPanel  = st.panel_type || 'zashboard';
+    var panelType = (rawPanel === 'metacubexd' || rawPanel === 'zashboard') ? rawPanel : 'zashboard';
     var panelUrl  = this._dashboardUrl(st);
-    var panels    = ['metacubexd', 'yacd', 'zashboard', 'razord'];
+    var panels    = ['zashboard', 'metacubexd'];
 
     var mkSel = function (opts, val, fn, extraCls) {
       return E('select', { 'class': 'cbi-input-select' + (extraCls ? ' ' + extraCls : ''), change: fn },
@@ -1603,11 +1648,19 @@ return view.extend({
           return E('option', { value: o[0], selected: o[0] === val ? '' : null, disabled: o[2] ? '' : null }, o[1]);
         }));
     };
-    var tpModeOptions = [['fake-ip','Fake-IP'],['redir-host','Redir-Host'],['tun-system','System'],['tun-gvisor','gVisor'],['tun-mixed','Mixed'],['tun-mips','Mips']];
+    var tpModeOptions = [
+      ['fake-ip', 'Fake-IP'],
+      ['redir-host', 'Redir-Host'],
+      ['tun-system', 'System'],
+      ['tun-gvisor', 'gVisor'],
+      ['tun-mixed', 'Mixed']
+    ];
+    if (!isSingbox)
+      tpModeOptions.push(['tun-mips', 'Mips']);
     if (tpMode === 'ebpf')
       tpModeOptions.unshift(['ebpf', 'eBPF (' + _("core-managed") + ')', true]);
     if (tpMode === 'custom')
-      tpModeOptions.unshift(['custom',_("Custom")]);
+      tpModeOptions.unshift(['custom', _("Custom")]);
 
     var panelStatusEl = E('span', { 'class': 'cl-panel-status' }, '');
 
@@ -1662,24 +1715,12 @@ return view.extend({
             sel.disabled = true;
             self._op = 'mode';
             self._lastSt = self._lastSt || {};
-            self._lastSt.enhanced_mode = mode === 'redir-host' ? 'redir-host' : 'fake-ip';
-            if (mode === 'tun-mixed') {
+            if (mode === 'tun-mixed' || mode === 'tun-gvisor' || mode === 'tun-mips' || mode === 'tun-system') {
               self._lastSt.tcp_mode = 'tun';
               self._lastSt.udp_mode = 'tun';
-              self._lastSt.stack = 'mixed';
-            } else if (mode === 'tun-gvisor') {
-              self._lastSt.tcp_mode = 'tun';
-              self._lastSt.udp_mode = 'tun';
-              self._lastSt.stack = 'gvisor';
-            } else if (mode === 'tun-mips') {
-              self._lastSt.tcp_mode = 'tun';
-              self._lastSt.udp_mode = 'tun';
-              self._lastSt.stack = 'mips';
-            } else if (mode === 'tun-system') {
-              self._lastSt.tcp_mode = 'tun';
-              self._lastSt.udp_mode = 'tun';
-              self._lastSt.stack = 'system';
+              self._lastSt.stack = mode.replace(/^tun-/, '');
             } else {
+              self._lastSt.enhanced_mode = mode === 'redir-host' ? 'redir-host' : 'fake-ip';
               self._lastSt.tcp_mode = 'redirect';
               self._lastSt.udp_mode = 'tproxy';
             }
@@ -1974,7 +2015,7 @@ return view.extend({
       var st0 = this._lastSt || {};
       var hasConfig = !!(st0.config || st0.conf_path);
       if (!hasConfig) {
-        ui.addNotification(null, E('p', _("No configuration file selected. Select or upload one on the Configuration page before starting.")), 'warning');
+        this._showSvcHint(_("No configuration file selected. Select or upload one on the Configuration page before starting."));
         return Promise.resolve();
       }
     }
@@ -1982,6 +2023,7 @@ return view.extend({
     this._busy = true;
     var self = this;
     self._op = opKey;
+    self._svcMsg = '';
 
     /* 立即翻转 switch 视觉 */
     var btn = document.querySelector('.cl-service-switch');
@@ -2008,6 +2050,7 @@ return view.extend({
       if (finalMsg) self._showOpMsg(finalMsg);
       self._busy = false;
       self._op   = null;
+      self._lastRenderSig = null;   /* 开关被提前翻转过，失败时也要还原 */
       self._pollOverview(true);
     }
 
@@ -2029,6 +2072,10 @@ return view.extend({
         if (opKey === 'stop') {
           if (rpcDone && st.running === false) return finish(_("Stopped") + ' ⚪');
         } else {
+          if (rpcDone && st.start_error) {
+            finish(null);
+            return self._showSvcHint(self._friendlyHealth(st.start_error) || _("Core did not start. Check System → Log."));
+          }
           if (rpcDone && st.health_status === 'fail') return finish(null);
           if (rpcDone && st.running === true)
             return finish(_("Running 🟢"));
