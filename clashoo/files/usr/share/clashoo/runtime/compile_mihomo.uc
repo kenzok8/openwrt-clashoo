@@ -794,20 +794,32 @@ if (length(prefix_rules)) {
 	doc.rules = merged_rules;
 }
 
+// 订阅可能有十万条规则，逐条跑正则要好几秒；先按类型筛出后面真正要检查的少数几条
+let geo_rule_idx = [], has_cn_suffix = false;
+for (let idx = 0; idx < length(doc.rules); idx++) {
+	let r = doc.rules[idx];
+	if (type(r) != 'string') continue;
+	switch (lc(substr(r, 0, index(r, ',')))) {
+	case 'rule-set': case 'geoip': case 'geosite': case 'ip-asn':
+		push(geo_rule_idx, idx);
+		break;
+	case 'domain-suffix':
+		if (lc(substr(r, 14, 3)) == 'cn,') has_cn_suffix = true;
+	}
+}
+
 // In Fake-IP mode with domain-level CN rules present, add `,no-resolve` to CN IP rules
 // so unmatched foreign domains never trigger synchronous local DNS lookups (zero leak & zero RTT hit).
 if (enhanced_mode == 'fake-ip' && length(doc.rules) > 2) {
-	let has_domain_cn = false;
-	for (let r in doc.rules) {
-		if (type(r) == 'string' && match(r, /^(RULE-SET,[^,]*cn[^,]*domain|DOMAIN-SUFFIX,cn,|GEOSITE,cn,)/i)) {
+	let has_domain_cn = has_cn_suffix;
+	for (let idx in geo_rule_idx) {
+		if (has_domain_cn) break;
+		if (match(doc.rules[idx], /^(RULE-SET,[^,]*cn[^,]*domain|GEOSITE,cn,)/i))
 			has_domain_cn = true;
-			break;
-		}
 	}
 	if (has_domain_cn) {
-		for (let idx = 0; idx < length(doc.rules); idx++) {
+		for (let idx in geo_rule_idx) {
 			let r = doc.rules[idx];
-			if (type(r) != 'string') continue;
 			if (match(r, /^(GEOIP,CN,|RULE-SET,[^,]*cn[_-]?ip,)/i) && !match(r, /,no-resolve$/i))
 				doc.rules[idx] = r + ',no-resolve';
 		}
@@ -840,8 +852,8 @@ if (eff_udp != 'off' && length(doc.rules)) {
 // 11. Geo Bootstrap check (strip missing MMDB / GeoSite / ASN references in-memory so core starts immediately)
 if (!reload_candidate) {
 	let needs_mmdb = false, needs_geosite = false, needs_asn = false;
-	for (let r in doc.rules) {
-		if (type(r) != 'string') continue;
+	for (let idx in geo_rule_idx) {
+		let r = doc.rules[idx];
 		if (match(r, /^GEOIP,/i)) needs_mmdb = true;
 		if (match(r, /^GEOSITE,/i)) needs_geosite = true;
 		if (match(r, /^IP-ASN,/i)) needs_asn = true;
@@ -860,15 +872,16 @@ if (!reload_candidate) {
 	if (needs_mmdb || needs_geosite || needs_asn) {
 		delete doc['geox-url'];
 		strip_geo_strings_in_dns(dns, needs_mmdb, needs_geosite);
-		let filtered_rules = [];
-		for (let r in doc.rules) {
-			if (type(r) == 'string') {
-				if (needs_mmdb && match(r, /^GEOIP,/i)) continue;
-				if (needs_geosite && match(r, /^GEOSITE,/i)) continue;
-				if (needs_asn && match(r, /^IP-ASN,/i)) continue;
-			}
-			push(filtered_rules, r);
+		let dropped = {}, filtered_rules = [];
+		for (let idx in geo_rule_idx) {
+			let r = doc.rules[idx];
+			if ((needs_mmdb && match(r, /^GEOIP,/i)) ||
+			    (needs_geosite && match(r, /^GEOSITE,/i)) ||
+			    (needs_asn && match(r, /^IP-ASN,/i)))
+				dropped[idx] = true;
 		}
+		for (let idx = 0; idx < length(doc.rules); idx++)
+			if (!dropped[idx]) push(filtered_rules, doc.rules[idx]);
 		doc.rules = filtered_rules;
 		writefile(bootstrap_flag_file, sprintf("%d %d %d\n", needs_mmdb ? 1 : 0, needs_geosite ? 1 : 0, needs_asn ? 1 : 0));
 	}
