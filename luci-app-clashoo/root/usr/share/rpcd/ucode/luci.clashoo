@@ -507,9 +507,8 @@ let migrate_singbox;
 
 function prepare_singbox_runtime(candidate, staged) {
 let active = candidate || uci_get('clashoo', 'config', 'singbox_active') || '';
-let src = active ? (SINGBOX_DIR + '/' + active) : SINGBOX_RUNTIME_CONFIG;
-if (!candidate && !access(src, 'r')) src = SINGBOX_RUNTIME_CONFIG;
-if (!access(src, 'r'))
+let src = SINGBOX_DIR + '/' + active;
+if (!active || !access(src, 'r'))
 	return { success: false, message: '请先生成或选择 sing-box 配置文件' };
 
 system('mkdir -p ' + shell_quote(SINGBOX_RUNTIME_DIR) + ' ' + shell_quote(SINGBOX_WORKDIR) + ' >/dev/null 2>&1');
@@ -2463,6 +2462,13 @@ return { success: false, error: target_error.error, message: target_error.messag
 invalidate_svc_cache();
 let running_before = is_running();
 let pid_before = procd_instance_pid('clashoo');
+
+// 运行中切换会先停掉当前内核，没有配置就直接拒绝，避免断网
+if (core == 'singbox' && running_before && action == 'apply') {
+	let active = uci_get('clashoo', 'config', 'singbox_active') || '';
+	if (!active || !access(SINGBOX_DIR + '/' + active, 'r'))
+		return { success: false, error: 'singbox_profile_missing', message: '没有可用的 sing-box 配置，当前内核继续运行。请先停止服务，切换到 sing-box 后在配置页导入' };
+}
 
 let c = cursor(); c.load('clashoo');
 c.set('clashoo', 'config', 'core_type', core);

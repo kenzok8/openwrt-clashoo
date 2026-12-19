@@ -851,6 +851,9 @@ msgstr ""
 msgid "No component update logs yet"
 msgstr ""
 
+msgid "No sing-box profile available, the current core keeps running. Stop the service, switch to sing-box, then import one on the Configuration page."
+msgstr ""
+
 msgid "No configuration file found. Import a subscription or upload a configuration on the Configuration page first."
 msgstr ""
 

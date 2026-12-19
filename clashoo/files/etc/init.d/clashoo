@@ -353,13 +353,10 @@ prepare_singbox_runtime() {
 			rm -f "$tmp_config" >/dev/null 2>&1
 			return 1
 		}
-	elif [ -r "$SINGBOX_RUNTIME_CONFIG" ]; then
-		cp -f "$SINGBOX_RUNTIME_CONFIG" "$tmp_config" >/dev/null 2>&1 || {
-			rm -f "$tmp_config" >/dev/null 2>&1
-			return 1
-		}
 	else
-		_log_runtime_error "sing-box config.json is missing; please generate or select a sing-box profile first"
+		# 不回退到上次的运行配置：所选配置已删除时，静默沿用旧节点会误导用户
+		_log_runtime_error "sing-box profile is missing; please import or select a sing-box profile first"
+		runtime_state_record_health "fail" "preflight:config_missing"
 		rm -f "$tmp_config" >/dev/null 2>&1
 		return 1
 	fi

@@ -864,6 +864,9 @@ msgstr "暂无自动配置结果"
 msgid "No component update logs yet"
 msgstr "暂无组件更新日志"
 
+msgid "No sing-box profile available, the current core keeps running. Stop the service, switch to sing-box, then import one on the Configuration page."
+msgstr "没有可用的 sing-box 配置，当前内核继续运行。请先停止服务，切换到 sing-box 后在配置页导入"
+
 msgid "No configuration file found. Import a subscription or upload a configuration on the Configuration page first."
 msgstr "未找到配置文件，请先在「配置」页导入订阅或上传配置"
 

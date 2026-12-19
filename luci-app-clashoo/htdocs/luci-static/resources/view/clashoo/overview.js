@@ -568,7 +568,7 @@ return view.extend({
     wrap.appendChild(this._proxyTriggerBtn());
   },
 
-  _showCoreSwitchHint: function (msg) {
+  _showCoreSwitchHint: function (msg, ms) {
     var self = this;
     self._coreSwitchMsg = msg;
     self._refreshCoreSwitch();
@@ -577,7 +577,7 @@ return view.extend({
         self._coreSwitchMsg = '';
         self._refreshCoreSwitch();
       }
-    }, 3500);
+    }, ms || 3500);
   },
 
   _switchCore: function (targetCore) {
@@ -620,6 +620,7 @@ return view.extend({
 
     var prevPid = (self._lastSt && self._lastSt.pid) || 0;
     var hint = '';
+    var hintMs = 0;
 
     self._coreSwitchBusy = true;
     self._coreSwitchTarget = targetCore;   /* 按钮先高亮目标内核，不等后端返回 */
@@ -634,6 +635,11 @@ return view.extend({
         }
         if (r && r.success === false && (r.error === 'singbox_core_missing' || r.error === 'singbox_stable_missing' || r.error === 'singbox_alpha_missing')) {
           hint = _("sing-box core not detected; download sing-box from the System page");
+          return;
+        }
+        if (r && r.success === false && r.error === 'singbox_profile_missing') {
+          hint = _("No sing-box profile available, the current core keeps running. Stop the service, switch to sing-box, then import one on the Configuration page.");
+          hintMs = 10000;
           return;
         }
         if (!r || r.success !== true)
@@ -657,7 +663,7 @@ return view.extend({
         self._coreSwitchBusy = false;
         self._coreSwitchTarget = '';
         self._lastRenderSig = null;   /* 状态卡被进度文字覆盖过，强制重建 */
-        self._showCoreSwitchHint(hint);
+        self._showCoreSwitchHint(hint, hintMs);
         return L.resolveDefault(self._pollOverview(true));
       });
   },
