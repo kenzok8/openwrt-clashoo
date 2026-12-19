@@ -348,6 +348,9 @@ msgstr "将 YAML 订阅转换为 sing-box JSON，自动注入 TUN 透明代理�
 msgid "Core and Data"
 msgstr "内核与数据"
 
+msgid "Core did not start. Check System → Log."
+msgstr "内核未能启动，请查看 系统 → 日志"
+
 msgid "Core did not start within 15 seconds (procd is recovering)"
 msgstr "内核未在 15 秒内启动（procd 自愈中）"
 

@@ -2271,6 +2271,8 @@ let runtime_degraded = runtime_state_get('degraded') == '1';
 let runtime_degrade_reason = runtime_state_get('degrade_reason') || '';
 let health_status = runtime_state_get('health_status') || (running ? 'unknown' : 'stopped');
 let health_detail = runtime_state_get('health_detail') || '';
+// 未运行时 health 统一报 stopped，启动失败的原因单独给出
+let start_error = (!running && health_status == 'fail' && match(health_detail, /^(preflight|start):/)) ? health_detail : '';
 if (!running) {
 	health_status = 'stopped';
 	if (health_detail != 'boot_disabled' && health_detail != 'service_disabled')
@@ -2288,7 +2290,7 @@ return { running, pid, dash_port, dash_pass, proxy_mode, conf_path: conf_name, c
          panel_type, tcp_mode, udp_mode, stack, enhanced_mode,
          effective_tcp_mode, effective_udp_mode,
          runtime_degraded, runtime_degrade_reason,
-         health_status, health_detail, has_tun_device,
+         health_status, health_detail, start_error, has_tun_device,
          core_type: configured_core, dcore, local_ip,
          core_is_ebpf: core_is_ebpf_build(find_binary()),
          has_smart: !!find_smart_binary() };
@@ -2460,6 +2462,7 @@ return { success: false, error: target_error.error, message: target_error.messag
 
 invalidate_svc_cache();
 let running_before = is_running();
+let pid_before = procd_instance_pid('clashoo');
 
 let c = cursor(); c.load('clashoo');
 c.set('clashoo', 'config', 'core_type', core);
@@ -2489,7 +2492,7 @@ else if (running_before && action == 'apply') {
 }
 
 return { success: true, core_type: core, dcore,
-	running_before, restarting, stopped: running_before && action == 'stop' };
+	running_before, pid_before, restarting, stopped: running_before && action == 'stop' };
 }
 },
 

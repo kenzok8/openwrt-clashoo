@@ -332,6 +332,9 @@ msgstr ""
 msgid "Core and Data"
 msgstr ""
 
+msgid "Core did not start. Check System → Log."
+msgstr ""
+
 msgid "Core did not start within 15 seconds (procd is recovering)"
 msgstr ""
 

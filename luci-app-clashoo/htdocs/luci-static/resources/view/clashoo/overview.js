@@ -254,6 +254,7 @@ return view.extend({
   _accessRefreshing: false,
   _coreSwitchBusy: false,
   _coreSwitchMsg: '',
+  _coreSwitchTarget: '',
   _rtHistory: null,
 
   _lastAc:      null,
@@ -617,54 +618,70 @@ return view.extend({
       targetLabel = 'mihomo';
     }
 
+    var prevPid = (self._lastSt && self._lastSt.pid) || 0;
+    var hint = '';
+
     self._coreSwitchBusy = true;
+    self._coreSwitchTarget = targetCore;   /* 按钮先高亮目标内核，不等后端返回 */
     self._coreSwitchMsg = _("Switching to ") + targetLabel + '...';
     self._refreshCoreSwitch();
 
     return clashoo.setCore(rpcCore, nextDcore, 'apply')
       .then(function (r) {
         if (r && r.success === false && r.error === 'smart_core_missing') {
-          self._showCoreSwitchHint(_("Smart core not detected; updating the model will not install the core. Download the Smart build from the System page."));
-          throw { soft: true };
+          hint = _("Smart core not detected; updating the model will not install the core. Download the Smart build from the System page.");
+          return;
         }
         if (r && r.success === false && (r.error === 'singbox_core_missing' || r.error === 'singbox_stable_missing' || r.error === 'singbox_alpha_missing')) {
-          self._showCoreSwitchHint(_("sing-box core not detected; download sing-box from the System page"));
-          throw { soft: true };
+          hint = _("sing-box core not detected; download sing-box from the System page");
+          return;
         }
-        if (r && r.success === false)
-          throw new Error(r.message || _("Core switch failed"));
+        if (!r || r.success !== true)
+          throw new Error((r && r.message) || _("Core switch failed"));
         self._lastSt = self._lastSt || {};
         self._lastSt.core_type = rpcCore;
         self._lastSt.dcore = nextDcore;          /* 乐观更新，避免重绘前 uci 缓存滞后 */
-        if (!r || !r.restarting) {
-          self._lastSt.running = false;
-          self._lastSt.health_status = 'stopped';
-        }
-        return r;
-      })
-      .then(function (r) {
-        /* set_core auto-enables smart_auto_switch; init.d at boot
-         * smart_inject 会把 url-test/load-balance 转成 Smart 策略，无需手动操作。 */
-        if (!r || !r.restarting)
-          self._coreSwitchMsg = _("Switched to ") + targetLabel + _(", click Start to take effect");
-        self._refreshCoreSwitch();
-        return new Promise(function (resolve) { setTimeout(resolve, 500); });
-      })
-      .then(function () { return self._pollStatus(); })
-      .catch(function (e) {
-        if (e && e.soft)
+        if (!r.restarting) {
+          hint = _("Switched to ") + targetLabel + _(", click Start to take effect");
           return;
+        }
+        return self._waitCoreSwitch(r.pid_before || prevPid).then(function () {
+          hint = _("Switched to ") + targetLabel;
+        });
+      })
+      .catch(function (e) {
         /* card already surfaces this via _coreSwitchMsg; no toast needed */
-        self._coreSwitchMsg = _("Switch failed: ") + (e.message || e);
-        self._refreshCoreSwitch();
+        hint = _("Switch failed: ") + (e.message || e);
       })
       .then(function () {
         self._coreSwitchBusy = false;
-        setTimeout(function () {
-          self._coreSwitchMsg = '';
-          self._refreshCoreSwitch();
-        }, 900);
+        self._coreSwitchTarget = '';
+        self._lastRenderSig = null;   /* 状态卡被进度文字覆盖过，强制重建 */
+        self._showCoreSwitchHint(hint);
+        return L.resolveDefault(self._pollOverview(true));
       });
+  },
+
+  /* 重启是异步的，旧内核会先继续运行一会儿；等 PID 换成新内核才算切换完成 */
+  _waitCoreSwitch: function (prevPid) {
+    var self = this;
+    var started = Date.now();
+    var maxWait = 60000;
+
+    function pollOnce() {
+      return L.resolveDefault(clashoo.status(), {}).then(function (st) {
+        st = st || {};
+        if (st.running === true && st.pid > 0 && st.pid !== prevPid)
+          return;
+        if (st.start_error)
+          throw new Error(self._friendlyHealth(st.start_error) || _("Core did not start. Check System → Log."));
+        if (Date.now() - started >= maxWait)
+          throw new Error(_("Core did not start. Check System → Log."));
+        self._showOpMsg(st.running === false ? _("Starting core…") : _("Stopping…"));
+        return new Promise(function (resolve) { setTimeout(resolve, 500); }).then(pollOnce);
+      });
+    }
+    return pollOnce();
   },
 
   /* Inline panel-update feedback: button shows progress, status span shows result.
@@ -724,7 +741,7 @@ return view.extend({
 
   _renderCoreSwitch: function (st) {
     var self = this;
-    var effective = this._effectiveCore(st);
+    var effective = this._coreSwitchTarget || this._effectiveCore(st);
     var note = this._coreSwitchMsg || '';
 
     var mkBtn = function (core, label) {
