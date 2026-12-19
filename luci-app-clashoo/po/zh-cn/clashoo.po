@@ -871,7 +871,7 @@ msgid "No configuration file found. Import a subscription or upload a configurat
 msgstr "未找到配置文件，请先在「配置」页导入订阅或上传配置"
 
 msgid "No configuration file selected. Select or upload one on the Configuration page before starting."
-msgstr "未选择配置文件，请先到「配置」页选择或上传后选中再启动"
+msgstr "未选择配置文件，请先到「配置」页添加"
 
 msgid "No configuration files yet. Use Quick Wizard to generate one or upload a JSON file."
 msgstr "暂无配置文件，请使用快速向导生成或上传 JSON 文件"

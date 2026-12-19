@@ -254,6 +254,7 @@ return view.extend({
   _accessRefreshing: false,
   _coreSwitchBusy: false,
   _coreSwitchMsg: '',
+  _svcMsg: '',
   _coreSwitchTarget: '',
   _rtHistory: null,
 
@@ -836,6 +837,8 @@ return view.extend({
       statusChildren.push(E('span', { 'class': 'cl-status-note cl-status-note-fail' }, _("Health check failed")));
     else if (running && health === 'pass')
       statusChildren.push(E('span', { 'class': 'cl-status-note cl-status-note-pass' }, _("Health check passed")));
+    if (this._svcMsg)
+      statusChildren = [E('span', { 'class': 'cl-status-note cl-status-note-fail' }, this._svcMsg)];
     var statusEl = E('span', { id: 'cl-status-val' }, statusChildren);
 
     return [
@@ -859,6 +862,23 @@ return view.extend({
     if (!el) return;
     el.innerHTML = '';
     el.appendChild(E('span', { 'class': 'cl-op-msg' }, msg));
+  },
+
+  /* 启动被拦或失败的原因就地显示在开关旁，几秒后恢复状态文字 */
+  _showSvcHint: function (msg) {
+    var self = this;
+    var el = document.getElementById('cl-status-val');
+    self._svcMsg = msg;
+    if (el) {
+      el.innerHTML = '';
+      el.appendChild(E('span', { 'class': 'cl-status-note cl-status-note-fail' }, msg));
+    }
+    setTimeout(function () {
+      if (self._svcMsg !== msg) return;
+      self._svcMsg = '';
+      self._lastRenderSig = null;
+      if (!self._busy) self._pollOverview(true);
+    }, 6000);
   },
 
   /* Schedule message animation: space messages evenly over (totalMs - tailMs) */
@@ -1995,7 +2015,7 @@ return view.extend({
       var st0 = this._lastSt || {};
       var hasConfig = !!(st0.config || st0.conf_path);
       if (!hasConfig) {
-        ui.addNotification(null, E('p', _("No configuration file selected. Select or upload one on the Configuration page before starting.")), 'warning');
+        this._showSvcHint(_("No configuration file selected. Select or upload one on the Configuration page before starting."));
         return Promise.resolve();
       }
     }
@@ -2003,6 +2023,7 @@ return view.extend({
     this._busy = true;
     var self = this;
     self._op = opKey;
+    self._svcMsg = '';
 
     /* 立即翻转 switch 视觉 */
     var btn = document.querySelector('.cl-service-switch');
@@ -2029,6 +2050,7 @@ return view.extend({
       if (finalMsg) self._showOpMsg(finalMsg);
       self._busy = false;
       self._op   = null;
+      self._lastRenderSig = null;   /* 开关被提前翻转过，失败时也要还原 */
       self._pollOverview(true);
     }
 
@@ -2051,8 +2073,8 @@ return view.extend({
           if (rpcDone && st.running === false) return finish(_("Stopped") + ' ⚪');
         } else {
           if (rpcDone && st.start_error) {
-            ui.addNotification(null, E('p', _("Operation failed: ") + (self._friendlyHealth(st.start_error) || _("Core did not start. Check System → Log."))), 'error');
-            return finish(null);
+            finish(null);
+            return self._showSvcHint(self._friendlyHealth(st.start_error) || _("Core did not start. Check System → Log."));
           }
           if (rpcDone && st.health_status === 'fail') return finish(null);
           if (rpcDone && st.running === true)
