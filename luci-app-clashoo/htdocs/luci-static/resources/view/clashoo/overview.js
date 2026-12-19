@@ -2050,6 +2050,10 @@ return view.extend({
         if (opKey === 'stop') {
           if (rpcDone && st.running === false) return finish(_("Stopped") + ' ⚪');
         } else {
+          if (rpcDone && st.start_error) {
+            ui.addNotification(null, E('p', _("Operation failed: ") + (self._friendlyHealth(st.start_error) || _("Core did not start. Check System → Log."))), 'error');
+            return finish(null);
+          }
           if (rpcDone && st.health_status === 'fail') return finish(null);
           if (rpcDone && st.running === true)
             return finish(_("Running 🟢"));

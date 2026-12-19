@@ -787,7 +787,6 @@ if (core_family == 'singbox') {
 	let active_name = replace(active, /^.*\//, '');
 	/* 文件已被删除时不返回 stale 名 */
 	if (active_name && access(SINGBOX_DIR + '/' + active_name, 'r')) return active_name;
-	if (access(SINGBOX_RUNTIME_CONFIG, 'r')) return 'config.json';
 	return '';
 }
 
@@ -801,16 +800,7 @@ function get_display_config_name(core_family) {
 core_family = core_family || get_core_type();
 
 if (core_family == 'singbox') {
-	let active = uci_get('clashoo', 'config', 'singbox_active') || '';
-	let active_name = replace(active, /^.*\//, '');
-	if (active_name) {
-		if (match(active_name, /\.singbox\.json$/))
-			return replace(active_name, /\.singbox\.json$/, '.json');
-		return active_name;
-	}
-	if (access(SINGBOX_RUNTIME_CONFIG, 'r'))
-		return 'config.json';
-	return 'config.json';
+	return replace(get_current_config('singbox'), /\.singbox\.json$/, '.json');
 }
 
 return get_current_config('mihomo');
@@ -2282,7 +2272,7 @@ let local_ip = get_local_ip();
 let config = get_display_config_name(configured_core);
 let slash = rindex(conf_path, '/');
 let conf_name = slash >= 0 ? substr(conf_path, slash + 1) : conf_path;
-if (configured_core == 'singbox' && config)
+if (configured_core == 'singbox')
 	conf_name = config;
 let dcore = c.get('clashoo', 'config', 'dcore') || '2';
 return { running, pid, dash_port, dash_pass, proxy_mode, conf_path: conf_name, config,
@@ -2324,6 +2314,8 @@ c.load('clashoo');
 c.set('clashoo', 'config', 'enable', '1');
 c.commit('clashoo');
 system('/etc/init.d/clashoo enable >/dev/null 2>&1');
+// 启动是异步的，先清掉上次的失败记录，免得页面误报
+unlink('/tmp/clashoo/runtime_state');
 system('sh /usr/share/clashoo/rpc/rpc_async.sh start >/dev/null 2>&1');
 return { success: true };
 }
@@ -2991,7 +2983,7 @@ let api = get_clash_api_auth();
 	let config = get_display_config_name(configured_core);
 	let slash = rindex(conf_path, '/');
 	let conf_name = slash >= 0 ? substr(conf_path, slash + 1) : conf_path;
-	if (configured_core == 'singbox' && config) conf_name = config;
+	if (configured_core == 'singbox') conf_name = config;
 	let dcore = c.get('clashoo', 'config', 'dcore') || '2';
 
 	let status_payload = { running, pid, dash_port, dash_pass, proxy_mode, conf_path: conf_name, config,
