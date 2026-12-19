@@ -625,6 +625,19 @@ push(out, line);
 return join('\n', out);
 }
 
+// 核心多以 UTC 记时，按时间戳自带偏移换算成路由器本地时间，日期随之进位
+function core_local_time(date, time, offset) {
+let d = split(date, '-'), t = split(time, ':');
+let ts = timegm({
+    year: int(d[0], 10), mon: int(d[1], 10), mday: int(d[2], 10),
+    hour: int(t[0], 10), min: int(t[1], 10), sec: int(t[2], 10)
+});
+let o = match(offset || '', /([+-])(\d{2}):?(\d{2})$/);
+if (o) ts -= (o[1] === '-' ? -1 : 1) * (int(o[2], 10) * 3600 + int(o[3], 10) * 60);
+let lt = localtime(ts);
+return sprintf('%02d-%02d %02d:%02d:%02d', lt.mon, lt.mday, lt.hour, lt.min, lt.sec);
+}
+
 function reformat_core_line(line) {
 if (match(line, /^(===|---)/)) return line;
 // Extract local time+date "May 26 23:16:18 2026" → "05-26 23:16:18"
@@ -640,30 +653,27 @@ if (syslog_tm) {
 let msg = replace(line, /^.*?\[\d+\]:\s*/, '');
 if (msg === line) msg = line;
 // mihomo: time="YYYY-MM-DDTHH:MM:SS..." level=LEVEL msg="TEXT"
-let mm = match(msg, /^time="\d{4}-(\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})[^"]*"\s+level=(\w+)\s+msg="(.*)"\s*$/);
+let mm = match(msg, /^time="(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})([^"]*)"\s+level=(\w+)\s+msg="(.*)"\s*$/);
 if (mm) {
-    let t = local_t ? local_t : mm[1] + ' ';
-    let h = +substr(mm[2], 0, 2); t += sprintf('%02d', (h + 8) % 24) + substr(mm[2], 2);
-    if (mm[3] === 'info') return t + ' ' + mm[4];
-    return t + ' [' + mm[3] + '] ' + mm[4];
+    let t = local_t || core_local_time(mm[1], mm[2], mm[3]);
+    if (mm[4] === 'info') return t + ' ' + mm[5];
+    return t + ' [' + mm[4] + '] ' + mm[5];
 }
 // sing-box ISO "T" format: "YYYY-MM-DDTHH:MM:SS... LEVEL message"
-let sm = match(msg, /^\d{4}-(\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})[^ ]* +(\w+) +(.*)/);
+let sm = match(msg, /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})([^ ]*) +(\w+) +(.*)/);
 if (sm) {
-    let t = local_t ? local_t : sm[1] + ' ';
-    let h = +substr(sm[2], 0, 2); t += sprintf('%02d', (h + 8) % 24) + substr(sm[2], 2);
-    let lvl = lc(sm[3]);
-    if (lvl === 'info') return t + ' ' + sm[4];
-    return t + ' [' + lvl + '] ' + sm[4];
+    let t = local_t || core_local_time(sm[1], sm[2], sm[3]);
+    let lvl = lc(sm[4]);
+    if (lvl === 'info') return t + ' ' + sm[5];
+    return t + ' [' + lvl + '] ' + sm[5];
 }
 // sing-box space format: "[+0000] YYYY-MM-DD HH:MM:SS LEVEL message"
-let ss = match(msg, /^[+-]\d{4} \d{4}-\d{2}-\d{2} (\d{2}:\d{2}:\d{2}) +(\w+) +(.*)/);
+let ss = match(msg, /^([+-]\d{4}) (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) +(\w+) +(.*)/);
 if (ss) {
-    let t = local_t;
-    if (!t) { let h = +substr(ss[1], 0, 2); t = sprintf('%02d', (h + 8) % 24) + substr(ss[1], 2); }
-    let lvl = lc(ss[2]);
-    if (lvl === 'info') return t + ' ' + ss[3];
-    return t + ' [' + lvl + '] ' + ss[3];
+    let t = local_t || core_local_time(ss[2], ss[3], ss[1]);
+    let lvl = lc(ss[4]);
+    if (lvl === 'info') return t + ' ' + ss[5];
+    return t + ' [' + lvl + '] ' + ss[5];
 }
 // fallback: strip ISO timestamp, keep syslog time
 msg = replace(msg, /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[^ ]*\s*/, '');
