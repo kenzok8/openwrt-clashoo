@@ -101,7 +101,7 @@
 - 备份与还原：配置一键导出 / 导入，支持还原出厂默认设置，折腾不怕坏
 - 内核、管理面板、GeoIP / GeoSite 一键下载/更新
 - 镜像源自动回退（自定义 → gh-proxy.com → ghfast.top → 直连 GitHub 兜底）
-- 面板四选一 MetaCubeXD / YACD / Zashboard / Razord
+- 面板二选一 Zashboard / MetaCubeXD
 
 ---
 

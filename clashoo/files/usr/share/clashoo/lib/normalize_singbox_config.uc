@@ -848,7 +848,7 @@ if (opt_bool(uci_opt('dns_leak_protect', '1'), true)) {
 	}
 }
 
-/* ===== Custom routing rules (UCI: config addtype) -> route.rules, mirrors mihomo iprules.sh =====
+/* ===== Custom routing rules (UCI: config addtype) -> route.rules, mirrors compile_mihomo.uc =====
  * User "domain/IP -> direct/proxy" rules from LuCI, inserted after the DNS funnel
  * (hijack-dns / 853-reject) and before other rules, so overrides win without bypassing it. */
 let _proxy_outbound_tag = function() {

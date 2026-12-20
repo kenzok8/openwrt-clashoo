@@ -157,12 +157,6 @@ var callOverview = rpc.declare({ object: 'luci.clashoo', method: 'overview', exp
 var callProxiesList = rpc.declare({ object: 'luci.clashoo', method: 'proxies_list', expect: {} });
 var callProxySelect = rpc.declare({ object: 'luci.clashoo', method: 'proxy_select', params: ['group', 'name'], expect: {} });
 var callProxyDelay  = rpc.declare({ object: 'luci.clashoo', method: 'proxy_delay',  params: ['group'], expect: {} });
-function fastResolve(promise, timeoutMs, fallback) {
-  var t = new Promise(function (resolve) {
-    setTimeout(function () { resolve(fallback); }, timeoutMs);
-  });
-  return Promise.race([L.resolveDefault(promise, fallback), t]);
-}
 
 function rpcOverview() {
   var fallback = {
@@ -250,7 +244,6 @@ function clKernelUnlock() {
 return view.extend({
   _busy:      false,
   _op:        null,   /* 'start' | 'stop' | null */
-  _opTimers:  null,   /* array of setTimeout IDs for cleanup */
   _accessRefreshing: false,
   _coreSwitchBusy: false,
   _coreSwitchMsg: '',
@@ -693,7 +686,7 @@ return view.extend({
 
   /* Inline panel-update feedback: button shows progress, status span shows result.
      Replaces the old fire-and-forget toast so success/failure is visible in place. */
-  _runPanelUpdate: function (panel, btn, statusEl) {
+  _runPanelUpdate: function (panel, btn, statusEl, onDone) {
     var self = this;
     if (btn.disabled) return;
     var label = self._panelLabel(panel);
@@ -705,11 +698,17 @@ return view.extend({
     statusEl.className = 'cl-panel-status';
 
     var done = function (cls, text) {
-      self._panelUpdateBusy = false;
+      /* 成功提示多留几秒，轮询重建控件会把它冲掉 */
+      setTimeout(function () { self._panelUpdateBusy = false; }, cls === 'ok' ? 4000 : 0);
       btn.disabled = false;
       btn.textContent = orig;
       statusEl.textContent = text;
+      statusEl.title = text;
       statusEl.className = 'cl-panel-status ' + cls;
+      if (cls === 'ok')
+        clashoo.status().then(function (st) { if (st && self._lastSt) self._lastSt.panel_key = st.panel_key; });
+      if (onDone)
+        onDone(cls === 'ok');
       setTimeout(function () {
         statusEl.textContent = '';
         statusEl.className = 'cl-panel-status';
@@ -780,11 +779,6 @@ return view.extend({
       children.push(E('div', { 'class': 'cl-core-switch-hint' }, note));
 
     return E('div', { 'class': 'cl-core-switch-wrap' }, children);
-  },
-
-  _proxyModeLabel: function (mode) {
-    var map = { rule: _("Rule"), global: _("Global"), direct: _("Direct") };
-    return map[mode] || mode || '—';
   },
 
   _panelLabel: function (name) {
@@ -879,28 +873,6 @@ return view.extend({
       self._lastRenderSig = null;
       if (!self._busy) self._pollOverview(true);
     }, 6000);
-  },
-
-  /* Schedule message animation: space messages evenly over (totalMs - tailMs) */
-  _startMsgAnim: function (messages, totalMs) {
-    var self = this;
-    var tailMs  = 2500;                            /* last message stays visible for tailMs before poll */
-    var spanMs  = Math.max(totalMs - tailMs, 1000);
-    var stepMs  = messages.length > 1 ? Math.floor(spanMs / (messages.length - 1)) : spanMs;
-    self._opTimers = [];
-    messages.forEach(function (msg, i) {
-      var t = setTimeout(function () {
-        self._showOpMsg(msg);
-      }, i * stepMs);
-      self._opTimers.push(t);
-    });
-  },
-
-  _clearOpTimers: function () {
-    if (this._opTimers) {
-      this._opTimers.forEach(function (t) { clearTimeout(t); });
-      this._opTimers = null;
-    }
   },
 
   _tpModeName: function (mode) {
@@ -1637,7 +1609,8 @@ return view.extend({
       tpMode = 'tun-system';
     else if (tcpMode === 'redirect' && udpMode === 'tproxy')
       tpMode = enhancedMode === 'redir-host' ? 'redir-host' : 'fake-ip';
-    var rawPanel  = st.panel_type || 'zashboard';
+    /* 以实际生效的面板为准，设置里选了但没装好的不算 */
+    var rawPanel  = (st.panel_key || '').split('-')[0] || st.panel_type || 'zashboard';
     var panelType = (rawPanel === 'metacubexd' || rawPanel === 'zashboard') ? rawPanel : 'zashboard';
     var panelUrl  = this._dashboardUrl(st);
     var panels    = ['zashboard', 'metacubexd'];
@@ -1669,21 +1642,41 @@ return view.extend({
     }), panelType, function (ev) {
       var next = ev.target.value;
       var prev = panelType;
+      var downloading = false;
       ev.target.disabled = true;
       self._lastSt = self._lastSt || {};
       self._lastSt.panel_type = next;
       clashoo.setPanel(next).then(function (r) {
         if (r && r.error)
           throw new Error(r.error);
+        /* 没下载过的面板先下载，装好后自动切换；失败则退回原面板 */
+        if (r && r.activated === false) {
+          downloading = true;
+          self._runPanelUpdate(next, panelUpdBtn, panelStatusEl, function (ok) {
+            panelSel.disabled = false;
+            if (ok) return;
+            self._lastSt.panel_type = prev;
+            panelSel.value = prev;
+            clashoo.setPanel(prev);
+          });
+          return;
+        }
         return self._pollOverview(true);
       }).catch(function (e) {
         self._lastSt.panel_type = prev;
         ev.target.value = prev;
         ui.addNotification(null, E('p', _("Panel switch failed: ") + (e.message || e)));
       }).then(function () {
-        ev.target.disabled = false;
+        ev.target.disabled = downloading;
       });
     });
+
+    var panelUpdBtn = E('button', {
+      'class': 'btn cbi-button cl-btn-panel-update',
+      click: function () {
+        self._runPanelUpdate(panelSel.value, this, panelStatusEl);
+      }
+    }, _("Update"));
 
     return [
       E('div', { 'class': 'cl-ctrl' }, [
@@ -1778,16 +1771,13 @@ return view.extend({
         ])
       ]),
       E('div', { 'class': 'cl-ctrl' }, [
-        E('label', {}, _("Dashboard")),
+        E('div', { 'class': 'cl-ctrl-head' }, [
+          E('label', {}, _("Dashboard")),
+          panelStatusEl
+        ]),
         E('div', { 'class': 'cl-ctrl-row' }, [
           panelSel,
-          E('button', {
-            'class': 'btn cbi-button cl-btn-panel-update',
-            click: function () {
-              self._runPanelUpdate(panelSel.value, this, panelStatusEl);
-            }
-          }, _("Update")),
-          panelStatusEl,
+          panelUpdBtn,
           E('a', {
             'class': 'btn cbi-button cl-btn-panel-open',
             href: panelUrl,
@@ -1817,12 +1807,14 @@ return view.extend({
       ['host', host],
       ['hostname', host],
       ['port', dashPort],
-      ['secret', secret]
+      ['secret', secret],
+      ['panel', st.panel_key || '']
     ].map(function (kv) {
       return encodeURIComponent(kv[0]) + '=' + encodeURIComponent(kv[1] || '');
     }).join('&');
 
-    return 'http://' + host + ':' + dashPort + '/ui/?' + params + '#/proxies';
+    /* 新版面板只在 #/setup 里读连接参数，放在 # 前面不会自动登录；前面那份留给旧版面板 */
+    return 'http://' + host + ':' + dashPort + '/ui/?' + params + '#/setup?' + params;
   },
 
   _pollOverview: function (force) {
@@ -1866,7 +1858,7 @@ return view.extend({
           stack: st.stack_type || st.stack,
           config: st.config,
           core_type: st.core_type,
-          panel_type: st.panel_type,
+          panel_type: (st.panel_key || '').split('-')[0] || st.panel_type,
           dcore: st.dcore,
           configs: cfgData.configs || [],
           current: cfgData.current,
@@ -1892,11 +1884,6 @@ return view.extend({
 
         self._updateRealtimePanel(stats);
       });
-  },
-
-  /* Compatibility wrapper for existing call sites */
-  _pollStatus: function () {
-    return this._pollOverview();
   },
 
   /* Slow poll for connectivity check — every 60s, network probes are expensive */
@@ -1968,10 +1955,6 @@ return view.extend({
     return sleep(500).then(loop);
   },
 
-  _pollRealtime: function () {
-    return this._pollOverview();
-  },
-
   /* health_detail → 用户看得懂的中文（参考 P2-F 字典；详细状态时只在状态卡上展示） */
   _friendlyHealth: function (detail) {
     var map = {
@@ -1987,22 +1970,6 @@ return view.extend({
       'init':                             _("Initializing…")
     };
     return map[detail] || '';
-  },
-
-  /* health_detail → 启动 / 停止 进度文字 */
-  _opPhase: function (opKey, st) {
-    var hd = (st && st.health_detail) || '';
-    if (opKey === 'stop') {
-      if (st && st.running === false) return _("Stopped") + ' ✓';
-      return _("Stopping…");
-    }
-    if (!st || st.running !== true) return _("Starting core…");
-    if (hd === 'init')                    return _("Checking environment…");
-    if (hd.indexOf('preflight:') === 0)   return _("Checking environment…");
-    if (hd.indexOf('start:') === 0)       return this._friendlyHealth(hd) || _("Starting core…");
-    if (st.health_status === 'pass')      return _("Ready ✓");
-    if (st.health_status === 'fail')      return _("Started (") + (this._friendlyHealth(hd) || _("Health check failed")) + ')';
-    return _("Health check in progress…");
   },
 
   /* toggle switch instantly (optimistic), then poll until the operation takes effect */

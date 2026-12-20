@@ -53,12 +53,13 @@ fi
 
 section "fake-ip 过滤"
 if [ -s "$CONFIG_YAML" ]; then
-	if grep -qE '^[[:space:]]*fake-ip-filter:' "$CONFIG_YAML" 2>/dev/null; then
-		filter_mode="$(uci_get fake_ip_filter_mode)"
-		[ -n "$filter_mode" ] || filter_mode="$(yq -M e '(.dns."fake-ip-filter-mode" // "blacklist") | tostring' "$CONFIG_YAML" 2>/dev/null)"
+	# 运行配置是编译后的 JSON，用 yq 取字段，YAML 源文件也能读
+	fip="$(yq -M e '.dns."fake-ip-filter"[]' "$CONFIG_YAML" 2>/dev/null)"
+	if [ -n "$fip" ]; then
+		filter_mode="$(yq -M e '(.dns."fake-ip-filter-mode" // "blacklist") | tostring' "$CONFIG_YAML" 2>/dev/null)"
 		if [ "$filter_mode" = "whitelist" ]; then
 			echo "白名单模式：列表中的域名使用 fake-IP"
-		elif grep -qiE 'rule-set:cn_domain|RULE-SET,[[:space:]]*cn_domain,[[:space:]]*real-ip' "$CONFIG_YAML" 2>/dev/null; then
+		elif printf '%s\n' "$fip" | grep -qiE 'rule-set:cn_domain|RULE-SET,[[:space:]]*cn_domain,[[:space:]]*real-ip'; then
 			echo "含 rule-set:cn_domain (国内域名返回真实 IP)"
 		else
 			echo "缺少 rule-set:cn_domain"
@@ -74,7 +75,7 @@ fi
 section "内核分流规则"
 if [ -s "$CONFIG_YAML" ]; then
 	echo "-- rules 末尾 5 条 --"
-	grep -E '^[[:space:]]*-[[:space:]]*["'"'"']?(GEOIP|RULE-SET|MATCH|IP-CIDR|DOMAIN)' "$CONFIG_YAML" 2>/dev/null | tail -5
+	yq -M e '.rules[]' "$CONFIG_YAML" 2>/dev/null | tail -5 | sed 's/^/  /'
 fi
 
 section "IP 库"

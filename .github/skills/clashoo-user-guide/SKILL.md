@@ -59,12 +59,11 @@ init.d/clashoo  ──►  runtime/*、net/*、update/*、lib/* 脚本
 | `/etc/clashoo/config.yaml` | mihomo 运行配置（由所选订阅/配置文件加工而来） |
 | `/etc/sing-box/config.json` | sing-box 运行配置（由所选 profile normalize 而来） |
 | `/usr/share/sing-box/` | sing-box 工作目录，含 `cache.db`（fake-ip 反查表） |
-| `/usr/share/clashoo/runtime/` | 运行时脚本：`clashoo.sh`、`mixin.uc`、`dns_helpers.sh`、`iprules.sh`、`backup.sh`、`restore.sh` |
+| `/usr/share/clashoo/runtime/` | 运行时脚本：`compile_mihomo.uc`（编译 mihomo 运行配置）、`clashoo.sh`、`mixin.uc`（仅生成配置模板时用） |
 | `/usr/share/clashoo/net/` | 网络层：`fw4.sh`（防火墙）、`dns_auto_setup.sh`、`access_check*.sh`、`log_format.awk` |
 | `/usr/share/clashoo/lib/` | sing-box 转换链：`yaml2singbox.uc`、`normalize_singbox_config.uc`、`migrate_singbox.uc`、`templates/default.json` |
 | `/usr/share/clashoo/update/` | 更新脚本：内核/面板/GeoIP/订阅/组件/LightGBM |
 | `/usr/share/clashoo/clashoo.txt` | 插件日志（用户在「日志」页看到的主日志） |
-| `/usr/share/clashoo/clashoo_real.txt` | 单行状态（界面状态行的来源） |
 | `/var/log/clashoo/core.log` | 内核进程 stdout（mihomo/sing-box 原生日志、预检报错） |
 | `/tmp/clashoo/runtime_state` | 运行时状态机：健康状态、生效模式、降级标记 |
 
@@ -106,15 +105,10 @@ OpenClash / nikki / passwall 可能和 Clashoo 共用同名二进制（mihomo、
 1. `select_config`：把所选配置文件拷为 `/etc/clashoo/config.yaml`，空/缺直接失败。
 2. `_require_runtime_network_stack`：检查 `fw4 / nft / ip` 齐全。
 3. `_start_validate_core`：对应内核二进制不存在就报错退出。
-4. `_start_prepare_config`（**core-only 模式跳过整段**）：
-   - `check`：把 `Proxy:` / `Rule:` 等老式大写键名 sed 成标准 `proxies:` / `rules:`。
-   - 展开 YAML merge anchor（`<<:`，yq 4.53+ 会破坏，先 `explode(.)`）。
-   - `yml_change`：用 `runtime/mixin.uc` 生成 mixin 片段，`yq` 深合并进 config.yaml（端口、allow-lan、external-controller、DNS 等运行参数注入）。
-   - `dns_mihomo_apply_leak_protect`：若开 DNS 防泄漏，改写 DNS 段。
-   - `smart_inject`：**仅 `core=1`（Smart）** 时把 `url-test/load-balance` 组改成 `type: smart` 并注入 `policy-priority / prefer-asn / uselightgbm / collectdata / sample-rate`、`profile.smart-collector-size`、顶层 `lgbm-*`。非 Smart 内核会反向清除这些字段。
-   - `_prepare_geo_bootstrap_mode`：若配置需要 GeoIP/GeoSite 但本地数据缺失/损坏，**临时剥离** geo 规则先启动（bootstrap 模式），并记 `/var/run/clashoo_bootstrap_pending`。
-   - `yml_dns_change`：按 `dnsforwader/dnscache/listen_port` 改 dnsmasq（先 `backup_dnsmasq_state` 存原状）。
-   - 拷到工作目录 + `ip_rules`。
+4. `_start_prepare_config`：
+   - `runtime/compile_mihomo.uc`：一次读入所选订阅，合并 UCI 设置（端口、DNS、防泄漏、fake-ip 过滤、自定义规则、Smart 策略等），输出 `/var/run/clashoo/config.json`，不改动订阅原文件；`/etc/clashoo/config.yaml` 是指向它的软链。
+   - 缺少 GeoIP/GeoSite/ASN 数据时，**临时去掉**对应规则先启动（bootstrap 模式），并记 `/var/run/clashoo_bootstrap_pending`，启动后自动补全。
+   - `yml_dns_change`：按 `dnsforwader/dnscache/listen_port` 改 dnsmasq（先 `backup_dnsmasq_state` 存原状；**core-only 模式跳过**）。
 5. `_start_launch_core`：
    - **`mihomo -t` 预检**（15s 看门狗）。失败不碰防火墙/dnsmasq；**超时（退出码 124）多半是在下载 geo 数据**，会异步补 geo 并稍后重试。
    - `procd_open_instance` 拉起内核（`disable_quic_gso=1` 时注入 `QUIC_GO_DISABLE_GSO=1`，只影响 quic-go GSO；core-only 注入 `SAFE_PATHS=/`）。
@@ -204,11 +198,11 @@ OpenClash / nikki / passwall 可能和 Clashoo 共用同名二进制（mihomo、
 - **sing-box**：普通模式下 `singbox_dns_change` 同理；启用分组 ACL 后 dnsmasq 保持真实上游，由 nft 按组把需要接管的 53 端口请求送入 sing-box DNS，绕过组继续使用真实 DNS。
 - **增强模式**：`enhanced_mode = fake-ip`（默认，配 `fake_ip_range 198.18.0.1/16` + `fake_ip_filter`）或 `redir-host`。
 - **安全网**：`ensure_dns_when_core_stopped` —— 内核停了，若 dnsmasq 只剩指向本地 Clashoo DNS，会自动补公共 DNS（119.29.29.29 / 223.5.5.5），避免断网。
-- **上游 DNS 注入**（`mixin.uc`，2026-07-14 起）：UCI 的 `dnsservers`（按 `ser_type` 分角色）/ `dns_policy` / `default_nameserver` 会注入 mihomo 的 `dns` 段。**在此之前 mihomo 完全没有 nameserver**，回落到内置国内 DNS（`doh.pub` / `tls://223.5.5.5:853`），境外域名解析成污染 IP。
+- **上游 DNS 注入**（`compile_mihomo.uc`，2026-07-14 起）：UCI 的 `dnsservers`（按 `ser_type` 分角色）/ `dns_policy` / `default_nameserver` 会注入 mihomo 的 `dns` 段。**在此之前 mihomo 完全没有 nameserver**，回落到内置国内 DNS（`doh.pub` / `tls://223.5.5.5:853`），境外域名解析成污染 IP。
   - 角色映射：默认 `nameserver` = 国内 DoH（阿里 / 腾讯，保证国内 CDN）、`proxy-server-nameserver` = 境外 DNS（1.1.1.1，配 `respect-rules` 防污染）、`direct-nameserver` = 国内。**sing-box 的映射相反**：`dns_proxy` 取 `nameserver`（走代理），`dns_direct` 取 `direct-nameserver`。
   - `respect-rules` 需要 `proxy-server-nameserver` 存在，且不能与 `prefer-h3` 同用。
   - fake-ip 下不注入 `fallback`（mihomo 一配 fallback 就自动开 fallback-filter，境外 DNS 直连被墙会空等超时）。
-  - **用户配置优先**：`init.d` 用 yq 探测用户 yaml 的 `dns` 段已有哪些字段，经 `CLASHOO_DNS_PRESENT` 传给 mixin，逐字段跳过；已有 `fake-ip-filter` / `sniffer` 时整体保留，不再强行覆盖。老用户的错误角色由 `_migrate_dns_roles` 一次性迁移（`dns_migrated` 标记）。
+  - **用户配置优先**：编译时按用户配置的 `dns` 段已有哪些字段，逐字段跳过；已有 `fake-ip-filter` / `sniffer` 时整体保留，不再强行覆盖。老用户的错误角色由 `_migrate_dns_roles` 一次性迁移（`dns_migrated` 标记）。
   - `x-clashoo-managed-dns: true` 表示这段 DNS 是 Clashoo 管理的运行时配置，升级后可强制迁移到新模型；普通用户自写 DNS 不会被整段覆盖。
   - 用户配置已有 `nameserver-policy` 但缺国内兜底时，自动补 `rule-set:cn_domain`；已有 `geosite:cn` 时也映射到 `rule-set:cn_domain`，并注入内置 `cn.mrs` rule-provider。
   - 用户配置里 DNS 写 `system` 时，运行时改成 `223.5.5.5`，避免 dnsmasq → Clashoo DNS → system → dnsmasq 的自环。
@@ -249,10 +243,9 @@ OpenClash / nikki / passwall 可能和 Clashoo 共用同名二进制（mihomo、
 | 日志 | 路径 | 看什么 |
 |------|------|--------|
 | 插件日志 | `/usr/share/clashoo/clashoo.txt` | Clashoo 自己的中/英文步骤与错误（`log_msg` 写入） |
-| 状态行 | `/usr/share/clashoo/clashoo_real.txt` | 单行当前状态 |
 | 内核日志 | `/var/log/clashoo/core.log` | mihomo/sing-box 原生输出、预检真实报错 |
 
-`net/log_format.awk` 负责美化：把 mihomo `time="...T..Z" level=.. msg=".."` 转成 `MM-DD HH:MM:SS [级别] 消息`，并把 UTC 时间 **+8 转北京时间**；`log_msg` 行也归一成同格式。
+`net/log_format.awk` 负责美化：把 mihomo `time="...T..Z" level=.. msg=".."` 转成 `MM-DD HH:MM:SS [级别] 消息`，并把 UTC 时间换算成路由器时区；`log_msg` 行也归一成同格式。
 
 **常见报错 → 含义**：
 - `配置预检失败，未应用防火墙与 DNS 改动` → 配置本身有错，去 core.log 看 `level=error/fatal` 那行（`_preflight_reason` 已提取到状态里）。
@@ -275,8 +268,8 @@ OpenClash / nikki / passwall 可能和 Clashoo 共用同名二进制（mihomo、
 | 运行配置 | `/etc/clashoo/config.yaml` | `/etc/sing-box/config.json` |
 | 预检命令 | `mihomo -t` | `sing-box check` |
 | 进程托管 | procd `clashoo` | procd `sing-box`（Clashoo 代管 enabled） |
-| 运行参数注入 | `mixin.uc` 深合并 | `normalize_singbox_config.uc` 改写 |
-| Smart 策略 | 仅 Smart 内核（`smart_inject`） | 不适用 |
+| 运行参数注入 | `compile_mihomo.uc` 编译 | `normalize_singbox_config.uc` 改写 |
+| Smart 策略 | 仅 Smart 内核（`compile_mihomo.uc`） | 不适用 |
 
 ### sing-box 配置从哪来（两种来源）
 
@@ -299,7 +292,7 @@ OpenClash / nikki / passwall 可能和 Clashoo 共用同名二进制（mihomo、
 ## 更新与定时任务
 
 `update/` 下各脚本**分组件独立更新**，便于定位失败：
-- `core_download.sh` 内核、`panel_download.sh` 面板、`geoip.sh` GeoIP/GeoSite、`subscription_update.sh` 订阅、`component_update.sh` 插件本体、`lgbm_update.sh` Smart 模型、`template_merge.sh` 模板复写、`update_all.sh` 汇总。
+- `core_download.sh` 内核、`panel_download.sh` 面板、`geoip.sh` GeoIP/GeoSite、`subscription_update.sh` 订阅（下载逻辑在 `sub_download.sh`，首次导入共用）、`component_update.sh` 插件本体、`lgbm_update.sh` Smart 模型、`template_merge.sh` 模板复写、`update_all.sh` 汇总。
 - **镜像回退**：`core_mirror_prefix`（默认 `gh-proxy.com`）→ 直连 GitHub 兜底。
 - **定时任务**（`add_cron`，写 `/etc/crontabs/root`）：清日志（`auto_clear_log`）、自动更新（`auto_update`→`update_all.sh`）、订阅自动更新（`auto_subscription_update`→每小时第 7 分跑 `subscription_update_cron.sh`）、Smart 模型自动更新（`smart_lgbm_auto_update`）。`refresh_cron` 在核心运行且非 core-only 时重建。
 

@@ -1017,6 +1017,8 @@ return view.extend({
       var v = uci.get('clashoo', section_id, 'dashboard_panel');
       return (v === 'metacubexd' || v === 'zashboard') ? v : 'zashboard';
     };
+    var panelOption = o;
+    var originalPanel = o.cfgvalue('config');
 
     o = s.option(form.Value, 'core_mirror_prefix', _("GitHub Mirror Prefix"));
     o.placeholder = 'https://gh-proxy.com/';
@@ -1032,9 +1034,19 @@ return view.extend({
 		var choice = coreChoiceOption.formvalue('config') || selectedCoreChoice || originalCoreChoice;
 		var target = coreChoiceTarget(choice);
 		var changed = choice !== originalCoreChoice;
+		var panel = panelOption.formvalue('config') || originalPanel;
+		var panelDownloading = false;
 
 		return m.save()
 		  .then(function () { return clashoo.commitConfig(); })
+		  .then(function () {
+			if (panel === originalPanel) return;
+			return clashoo.setPanel(panel).then(function (r) {
+			  if (!r || r.activated !== false) return;
+			  panelDownloading = true;
+			  return clashoo.updatePanel(panel);
+			});
+		  })
 		  .then(function () {
 			if (applyNow)
 			  return clashoo.setCore(target.core, target.dcore, 'apply');
@@ -1060,8 +1072,10 @@ return view.extend({
 			  msg = _("Configuration saved, switched and started selected core");
 			else
 			  msg = _("Configuration saved, service remains stopped");
+			if (panelDownloading)
+			  msg += ' · ' + _("New panel is downloading and will switch when ready");
 			ui.addNotification(null, E('p', msg));
-			window.setTimeout(function () { location.reload(); }, 300);
+			window.setTimeout(function () { location.reload(); }, panelDownloading ? 2500 : 300);
 		  });
 	  };
 
@@ -1421,17 +1435,6 @@ return view.extend({
       self._applyLogFilter();
       if (!self._logState || self._logState.autoScroll) el.scrollTop = el.scrollHeight;
     });
-  },
-
-  _switchTab: function (id) {
-    var tabEls = this._tabEls || {};
-    var panelEls = this._panelEls || {};
-    Object.keys(tabEls).forEach(function (k) {
-      tabEls[k].className = 'cl-tab' + (k === id ? ' active' : '');
-      panelEls[k].className = 'cl-panel' + (k === id ? ' active' : '');
-    });
-    this._tab = id;
-    rememberTab('clashoo.system.tab', id);
   },
 
   handleSaveApply: null,
