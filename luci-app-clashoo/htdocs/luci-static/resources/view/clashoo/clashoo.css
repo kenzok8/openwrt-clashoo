@@ -1298,9 +1298,24 @@ html[data-bs-theme="dark"] .cl-wrap .cl-live-num {
   gap: 8px;
 }
 
-/* inline result of panel update (replaces the old toast) */
+.cl-wrap.cl-overview-page .cl-ctrl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.cl-wrap.cl-overview-page .cl-ctrl-head label {
+  flex: none;
+  margin-bottom: 0 !important;
+}
+
+/* 更新结果放标题行：挤进按钮行会把下拉框压扁、按钮顶出卡片 */
 .cl-wrap.cl-overview-page .cl-panel-status {
-  font-size: 13px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
   line-height: 1.2;
   white-space: nowrap;
   opacity: 0;

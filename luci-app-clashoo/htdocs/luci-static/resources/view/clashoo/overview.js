@@ -702,6 +702,7 @@ return view.extend({
       btn.disabled = false;
       btn.textContent = orig;
       statusEl.textContent = text;
+      statusEl.title = text;
       statusEl.className = 'cl-panel-status ' + cls;
       setTimeout(function () {
         statusEl.textContent = '';
@@ -1744,7 +1745,10 @@ return view.extend({
         ])
       ]),
       E('div', { 'class': 'cl-ctrl' }, [
-        E('label', {}, _("Dashboard")),
+        E('div', { 'class': 'cl-ctrl-head' }, [
+          E('label', {}, _("Dashboard")),
+          panelStatusEl
+        ]),
         E('div', { 'class': 'cl-ctrl-row' }, [
           panelSel,
           E('button', {
@@ -1753,7 +1757,6 @@ return view.extend({
               self._runPanelUpdate(panelSel.value, this, panelStatusEl);
             }
           }, _("Update")),
-          panelStatusEl,
           E('a', {
             'class': 'btn cbi-button cl-btn-panel-open',
             href: panelUrl,
