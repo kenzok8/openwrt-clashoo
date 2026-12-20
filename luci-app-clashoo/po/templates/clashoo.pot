@@ -2,46 +2,46 @@ msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 
-msgid " (auto-detected by device)"
+msgid "(auto-detected by device)"
 msgstr ""
 
-msgid " (expired)"
+msgid "(expired)"
 msgstr ""
 
-msgid " (refreshing)"
+msgid "(refreshing)"
 msgstr ""
 
-msgid " candidates"
+msgid "candidates"
 msgstr ""
 
-msgid " days)"
+msgid "days)"
 msgstr ""
 
-msgid " files)"
+msgid "files)"
 msgstr ""
 
-msgid " groups"
+msgid "groups"
 msgstr ""
 
-msgid " latency test failed: "
+msgid "latency test failed:"
 msgstr ""
 
-msgid " saved"
+msgid "saved"
 msgstr ""
 
-msgid " seconds"
+msgid "seconds"
 msgstr ""
 
-msgid " switch error"
+msgid "switch error"
 msgstr ""
 
-msgid " switch failed: "
+msgid "switch failed:"
 msgstr ""
 
-msgid " update succeeded"
+msgid "update succeeded"
 msgstr ""
 
-msgid " updated"
+msgid "updated"
 msgstr ""
 
 msgid "$1 updated"
@@ -53,10 +53,10 @@ msgstr ""
 msgid ", click Start to take effect"
 msgstr ""
 
-msgid ", failed "
+msgid ", failed"
 msgstr ""
 
-msgid ", skipped "
+msgid ", skipped"
 msgstr ""
 
 msgid ", switched to active configuration"
@@ -65,10 +65,10 @@ msgstr ""
 msgid ", switching to active configuration..."
 msgstr ""
 
-msgid ", unchanged "
+msgid ", unchanged"
 msgstr ""
 
-msgid "; updated "
+msgid "; updated"
 msgstr ""
 
 msgid "<em>(empty)</em>"
@@ -314,7 +314,7 @@ msgstr ""
 msgid "CPU Architecture"
 msgstr ""
 
-msgid "CPU architecture set to "
+msgid "CPU architecture set to"
 msgstr ""
 
 msgid "curl or wget not found"
@@ -362,9 +362,6 @@ msgstr ""
 msgid "Delete"
 msgstr ""
 
-msgid "Delete "
-msgstr ""
-
 msgid "Direct"
 msgstr ""
 
@@ -389,7 +386,7 @@ msgstr ""
 msgid "DNS auto setup failed"
 msgstr ""
 
-msgid "DNS auto setup failed: "
+msgid "DNS auto setup failed:"
 msgstr ""
 
 msgid "DNS auto setup saved, service is not running"
@@ -446,7 +443,7 @@ msgstr ""
 msgid "Edit"
 msgstr ""
 
-msgid "Editing: "
+msgid "Editing:"
 msgstr ""
 
 msgid "Enable"
@@ -476,13 +473,13 @@ msgstr ""
 msgid "Expand"
 msgstr ""
 
-msgid "Expires: "
+msgid "Expires:"
 msgstr ""
 
 msgid "Export Backup"
 msgstr ""
 
-msgid "Export failed: "
+msgid "Export failed:"
 msgstr ""
 
 msgid "Exporting…"
@@ -542,10 +539,10 @@ msgstr ""
 msgid "Fix Deprecated Fields"
 msgstr ""
 
-msgid "Fix failed: "
+msgid "Fix failed:"
 msgstr ""
 
-msgid "Fixed deprecated fields: "
+msgid "Fixed deprecated fields:"
 msgstr ""
 
 msgid "Force DNS Forwarding"
@@ -554,13 +551,13 @@ msgstr ""
 msgid "Generate Configuration"
 msgstr ""
 
-msgid "Generate error: "
+msgid "Generate error:"
 msgstr ""
 
-msgid "Generate failed: "
+msgid "Generate failed:"
 msgstr ""
 
-msgid "Generated: "
+msgid "Generated:"
 msgstr ""
 
 msgid "Generating…"
@@ -596,7 +593,7 @@ msgstr ""
 msgid "HTTP Port"
 msgstr ""
 
-msgid "Import failed: "
+msgid "Import failed:"
 msgstr ""
 
 msgid "Import Restore"
@@ -647,7 +644,7 @@ msgstr ""
 msgid "Last check: %d hours ago"
 msgstr ""
 
-msgid "Last run: "
+msgid "Last run:"
 msgstr ""
 
 msgid "LightGBM model updated successfully"
@@ -758,7 +755,7 @@ msgstr ""
 msgid "OpenClash is enabled; disable it first to avoid rule conflicts"
 msgstr ""
 
-msgid "Operation failed: "
+msgid "Operation failed:"
 msgstr ""
 
 msgid "Output file name (without extension, blank to auto-fill)"
@@ -779,7 +776,7 @@ msgstr ""
 msgid "Panel is downloading"
 msgstr ""
 
-msgid "Panel switch failed: "
+msgid "Panel switch failed:"
 msgstr ""
 
 msgid "Panel UI"
@@ -869,10 +866,7 @@ msgstr ""
 msgid "Random"
 msgstr ""
 
-msgid "Ready · "
-msgstr ""
-
-msgid "Recommended "
+msgid "Ready ·"
 msgstr ""
 
 msgid "Recommended"
@@ -917,7 +911,7 @@ msgstr ""
 msgid "Restore Defaults"
 msgstr ""
 
-msgid "Restore failed: "
+msgid "Restore failed:"
 msgstr ""
 
 msgid "Restoring…"
@@ -935,7 +929,7 @@ msgstr ""
 msgid "Run Mode"
 msgstr ""
 
-msgid "Run mode setting failed: "
+msgid "Run mode setting failed:"
 msgstr ""
 
 msgid "Running degraded"
@@ -956,7 +950,7 @@ msgstr ""
 msgid "Save Configuration"
 msgstr ""
 
-msgid "Save failed: "
+msgid "Save failed:"
 msgstr ""
 
 msgid "Scheduled Log Cleanup"
@@ -1049,7 +1043,7 @@ msgstr ""
 msgid "Start downloading LightGBM model: $1"
 msgstr ""
 
-msgid "Start failed: "
+msgid "Start failed:"
 msgstr ""
 
 msgid "Start Service"
@@ -1121,16 +1115,16 @@ msgstr ""
 msgid "Switch Profile"
 msgstr ""
 
-msgid "Switch configuration failed: "
+msgid "Switch configuration failed:"
 msgstr ""
 
-msgid "Switch failed: "
+msgid "Switch failed:"
 msgstr ""
 
-msgid "Switched to "
+msgid "Switched to"
 msgstr ""
 
-msgid "Switching to "
+msgid "Switching to"
 msgstr ""
 
 msgid "Syncing"
@@ -1154,10 +1148,10 @@ msgstr ""
 msgid "Template Selection"
 msgstr ""
 
-msgid "Template upload failed: "
+msgid "Template upload failed:"
 msgstr ""
 
-msgid "Template uploaded: "
+msgid "Template uploaded:"
 msgstr ""
 
 msgid "Test and Apply"
@@ -1223,7 +1217,7 @@ msgstr ""
 msgid "Update failed"
 msgstr ""
 
-msgid "Update failed: "
+msgid "Update failed:"
 msgstr ""
 
 msgid "Update interval (hours)"
@@ -1262,7 +1256,7 @@ msgstr ""
 msgid "Upload failed"
 msgstr ""
 
-msgid "Upload failed: "
+msgid "Upload failed:"
 msgstr ""
 
 msgid "Upload offset mismatch"
@@ -1271,7 +1265,7 @@ msgstr ""
 msgid "Upload JSON Configuration"
 msgstr ""
 
-msgid "Upload succeeded: "
+msgid "Upload succeeded:"
 msgstr ""
 
 msgid "Upload YAML Template"
@@ -1313,10 +1307,10 @@ msgstr ""
 msgid "⏳ Submitting download task..."
 msgstr ""
 
-msgid "✗ Fetch error: "
+msgid "✗ Fetch error:"
 msgstr ""
 
-msgid "✗ Fetch failed: "
+msgid "✗ Fetch failed:"
 msgstr ""
 
 msgid "✗ Panel update timeout"
@@ -1331,7 +1325,7 @@ msgstr ""
 msgid "✗ Start failed"
 msgstr ""
 
-msgid "✗ Start failed: "
+msgid "✗ Start failed:"
 msgstr ""
 
 msgid "✗ Submission failed"

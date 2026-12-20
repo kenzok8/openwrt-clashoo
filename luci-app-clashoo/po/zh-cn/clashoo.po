@@ -9,46 +9,46 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid " (auto-detected by device)"
+msgid "(auto-detected by device)"
 msgstr "（按设备自动检测）"
 
-msgid " (expired)"
+msgid "(expired)"
 msgstr "（已过期）"
 
-msgid " (refreshing)"
+msgid "(refreshing)"
 msgstr "（刷新中）"
 
-msgid " candidates"
+msgid "candidates"
 msgstr " 个候选"
 
-msgid " days)"
+msgid "days)"
 msgstr " 天）"
 
-msgid " files)"
+msgid "files)"
 msgstr " 个文件）"
 
-msgid " groups"
+msgid "groups"
 msgstr " 组"
 
-msgid " latency test failed: "
+msgid "latency test failed:"
 msgstr " 测速失败: "
 
-msgid " saved"
+msgid "saved"
 msgstr " 已保存"
 
-msgid " seconds"
+msgid "seconds"
 msgstr " 秒"
 
-msgid " switch error"
+msgid "switch error"
 msgstr " 切换异常"
 
-msgid " switch failed: "
+msgid "switch failed:"
 msgstr " 切换失败: "
 
-msgid " update succeeded"
+msgid "update succeeded"
 msgstr " 更新成功"
 
-msgid " updated"
+msgid "updated"
 msgstr " 已更新"
 
 msgid "$1 updated"
@@ -60,10 +60,10 @@ msgstr "（空）"
 msgid ", click Start to take effect"
 msgstr "，点击启动后生效"
 
-msgid ", failed "
+msgid ", failed"
 msgstr "，失败 "
 
-msgid ", skipped "
+msgid ", skipped"
 msgstr "，跳过 "
 
 msgid ", switched to active configuration"
@@ -72,10 +72,10 @@ msgstr "，已切换为活动配置"
 msgid ", switching to active configuration..."
 msgstr "，正在切换为活动配置..."
 
-msgid ", unchanged "
+msgid ", unchanged"
 msgstr "，未变化 "
 
-msgid "; updated "
+msgid "; updated"
 msgstr "；更新 "
 
 msgid "<em>(empty)</em>"
@@ -327,7 +327,7 @@ msgstr "内核校验未通过，请到「系统 → 内核」检查"
 msgid "CPU Architecture"
 msgstr "处理器架构"
 
-msgid "CPU architecture set to "
+msgid "CPU architecture set to"
 msgstr "处理器架构已设为 "
 
 msgid "curl or wget not found"
@@ -375,9 +375,6 @@ msgstr "降级运行"
 msgid "Delete"
 msgstr "删除"
 
-msgid "Delete "
-msgstr "删除 "
-
 msgid "Direct"
 msgstr "直连"
 
@@ -402,7 +399,7 @@ msgstr "DNS 自动配置已应用，服务正在重启"
 msgid "DNS auto setup failed"
 msgstr "DNS 自动配置失败"
 
-msgid "DNS auto setup failed: "
+msgid "DNS auto setup failed:"
 msgstr "DNS 自动配置失败: "
 
 msgid "DNS auto setup saved, service is not running"
@@ -459,7 +456,7 @@ msgstr "ECS 客户端子网"
 msgid "Edit"
 msgstr "编辑"
 
-msgid "Editing: "
+msgid "Editing:"
 msgstr "编辑："
 
 msgid "Enable"
@@ -489,13 +486,13 @@ msgstr "example.com 或 1.2.3.0/24"
 msgid "Expand"
 msgstr "展开"
 
-msgid "Expires: "
+msgid "Expires:"
 msgstr "到期："
 
 msgid "Export Backup"
 msgstr "导出备份"
 
-msgid "Export failed: "
+msgid "Export failed:"
 msgstr "导出失败："
 
 msgid "Exporting…"
@@ -555,10 +552,10 @@ msgstr "文件名（选填，留空自动生成）"
 msgid "Fix Deprecated Fields"
 msgstr "修复废弃字段"
 
-msgid "Fix failed: "
+msgid "Fix failed:"
 msgstr "修复失败: "
 
-msgid "Fixed deprecated fields: "
+msgid "Fixed deprecated fields:"
 msgstr "已修复废弃字段: "
 
 msgid "Force DNS Forwarding"
@@ -567,13 +564,13 @@ msgstr "强制转发 DNS"
 msgid "Generate Configuration"
 msgstr "生成配置"
 
-msgid "Generate error: "
+msgid "Generate error:"
 msgstr "生成异常: "
 
-msgid "Generate failed: "
+msgid "Generate failed:"
 msgstr "生成失败: "
 
-msgid "Generated: "
+msgid "Generated:"
 msgstr "生成成功: "
 
 msgid "Generating…"
@@ -609,7 +606,7 @@ msgstr "小时"
 msgid "HTTP Port"
 msgstr "HTTP 端口"
 
-msgid "Import failed: "
+msgid "Import failed:"
 msgstr "导入失败："
 
 msgid "Import Restore"
@@ -660,7 +657,7 @@ msgstr "上次检查：%d 分钟前"
 msgid "Last check: %d hours ago"
 msgstr "上次检查：%d 小时前"
 
-msgid "Last run: "
+msgid "Last run:"
 msgstr "上次执行："
 
 msgid "LightGBM model updated successfully"
@@ -771,7 +768,7 @@ msgstr "打开面板"
 msgid "OpenClash is enabled; disable it first to avoid rule conflicts"
 msgstr "OpenClash 已启用，请先停用以避免规则冲突"
 
-msgid "Operation failed: "
+msgid "Operation failed:"
 msgstr "操作失败: "
 
 msgid "Output file name (without extension, blank to auto-fill)"
@@ -795,7 +792,7 @@ msgstr "面板"
 msgid "Panel is downloading"
 msgstr "面板正在下载"
 
-msgid "Panel switch failed: "
+msgid "Panel switch failed:"
 msgstr "面板切换失败: "
 
 msgid "Panel UI"
@@ -885,11 +882,8 @@ msgstr "快速向导"
 msgid "Random"
 msgstr "随机"
 
-msgid "Ready · "
+msgid "Ready ·"
 msgstr "就绪 · "
-
-msgid "Recommended "
-msgstr "推荐 "
 
 msgid "Recommended"
 msgstr "推荐"
@@ -939,7 +933,7 @@ msgstr "将把 clashoo 的设置恢复为出厂默认值（订阅与配置文件
 msgid "Restore Defaults"
 msgstr "还原默认配置"
 
-msgid "Restore failed: "
+msgid "Restore failed:"
 msgstr "还原失败："
 
 msgid "Restoring…"
@@ -957,7 +951,7 @@ msgstr "规则与控制"
 msgid "Run Mode"
 msgstr "运行模式"
 
-msgid "Run mode setting failed: "
+msgid "Run mode setting failed:"
 msgstr "运行模式设置失败: "
 
 msgid "Running degraded"
@@ -978,7 +972,7 @@ msgstr "保存"
 msgid "Save Configuration"
 msgstr "保存配置"
 
-msgid "Save failed: "
+msgid "Save failed:"
 msgstr "保存失败: "
 
 msgid "Scheduled Log Cleanup"
@@ -1071,7 +1065,7 @@ msgstr "稳定版"
 msgid "Start downloading LightGBM model: $1"
 msgstr "开始下载 LightGBM 模型：$1"
 
-msgid "Start failed: "
+msgid "Start failed:"
 msgstr "启动失败: "
 
 msgid "Start Service"
@@ -1143,16 +1137,16 @@ msgstr "切换"
 msgid "Switch Profile"
 msgstr "切换"
 
-msgid "Switch configuration failed: "
+msgid "Switch configuration failed:"
 msgstr "切换配置失败: "
 
-msgid "Switch failed: "
+msgid "Switch failed:"
 msgstr "切换失败: "
 
-msgid "Switched to "
+msgid "Switched to"
 msgstr "已切换至 "
 
-msgid "Switching to "
+msgid "Switching to"
 msgstr "正在切换到 "
 
 msgid "Syncing"
@@ -1176,10 +1170,10 @@ msgstr "TCP 模式"
 msgid "Template Selection"
 msgstr "模板选择"
 
-msgid "Template upload failed: "
+msgid "Template upload failed:"
 msgstr "模板上传失败: "
 
-msgid "Template uploaded: "
+msgid "Template uploaded:"
 msgstr "模板上传成功: "
 
 msgid "Test and Apply"
@@ -1245,7 +1239,7 @@ msgstr "可更新"
 msgid "Update failed"
 msgstr "更新失败"
 
-msgid "Update failed: "
+msgid "Update failed:"
 msgstr "更新失败: "
 
 msgid "Update interval (hours)"
@@ -1284,7 +1278,7 @@ msgstr "上传"
 msgid "Upload failed"
 msgstr "上传失败"
 
-msgid "Upload failed: "
+msgid "Upload failed:"
 msgstr "上传失败: "
 
 msgid "Upload offset mismatch"
@@ -1293,7 +1287,7 @@ msgstr "上传偏移不匹配"
 msgid "Upload JSON Configuration"
 msgstr "上传 JSON 配置"
 
-msgid "Upload succeeded: "
+msgid "Upload succeeded:"
 msgstr "上传成功: "
 
 msgid "Upload YAML Template"
@@ -1335,10 +1329,10 @@ msgstr "⏳ 正在拉取配置..."
 msgid "⏳ Submitting download task..."
 msgstr "⏳ 正在提交下载任务..."
 
-msgid "✗ Fetch error: "
+msgid "✗ Fetch error:"
 msgstr "✗ 拉取异常: "
 
-msgid "✗ Fetch failed: "
+msgid "✗ Fetch failed:"
 msgstr "✗ 拉取失败: "
 
 msgid "✗ Panel update timeout"
@@ -1353,7 +1347,7 @@ msgstr "✗ 请先填写订阅链接"
 msgid "✗ Start failed"
 msgstr "✗ 启动失败"
 
-msgid "✗ Start failed: "
+msgid "✗ Start failed:"
 msgstr "✗ 启动失败: "
 
 msgid "✗ Submission failed"
@@ -1368,7 +1362,7 @@ msgstr "订阅源名称"
 msgid "Update failed: this config has no proxy-providers"
 msgstr "更新失败：该配置没有 proxy-providers"
 
-msgid "Viewing: "
+msgid "Viewing:"
 msgstr "查看："
 
 msgid "Read-only preview; edit the template and click Update to regenerate"
