@@ -686,7 +686,7 @@ return view.extend({
 
   /* Inline panel-update feedback: button shows progress, status span shows result.
      Replaces the old fire-and-forget toast so success/failure is visible in place. */
-  _runPanelUpdate: function (panel, btn, statusEl) {
+  _runPanelUpdate: function (panel, btn, statusEl, onDone) {
     var self = this;
     if (btn.disabled) return;
     var label = self._panelLabel(panel);
@@ -698,12 +698,17 @@ return view.extend({
     statusEl.className = 'cl-panel-status';
 
     var done = function (cls, text) {
-      self._panelUpdateBusy = false;
+      /* 成功提示多留几秒，轮询重建控件会把它冲掉 */
+      setTimeout(function () { self._panelUpdateBusy = false; }, cls === 'ok' ? 4000 : 0);
       btn.disabled = false;
       btn.textContent = orig;
       statusEl.textContent = text;
       statusEl.title = text;
       statusEl.className = 'cl-panel-status ' + cls;
+      if (cls === 'ok')
+        clashoo.status().then(function (st) { if (st && self._lastSt) self._lastSt.panel_key = st.panel_key; });
+      if (onDone)
+        onDone(cls === 'ok');
       setTimeout(function () {
         statusEl.textContent = '';
         statusEl.className = 'cl-panel-status';
@@ -1604,7 +1609,8 @@ return view.extend({
       tpMode = 'tun-system';
     else if (tcpMode === 'redirect' && udpMode === 'tproxy')
       tpMode = enhancedMode === 'redir-host' ? 'redir-host' : 'fake-ip';
-    var rawPanel  = st.panel_type || 'zashboard';
+    /* 以实际生效的面板为准，设置里选了但没装好的不算 */
+    var rawPanel  = (st.panel_key || '').split('-')[0] || st.panel_type || 'zashboard';
     var panelType = (rawPanel === 'metacubexd' || rawPanel === 'zashboard') ? rawPanel : 'zashboard';
     var panelUrl  = this._dashboardUrl(st);
     var panels    = ['zashboard', 'metacubexd'];
@@ -1636,21 +1642,41 @@ return view.extend({
     }), panelType, function (ev) {
       var next = ev.target.value;
       var prev = panelType;
+      var downloading = false;
       ev.target.disabled = true;
       self._lastSt = self._lastSt || {};
       self._lastSt.panel_type = next;
       clashoo.setPanel(next).then(function (r) {
         if (r && r.error)
           throw new Error(r.error);
+        /* 没下载过的面板先下载，装好后自动切换；失败则退回原面板 */
+        if (r && r.activated === false) {
+          downloading = true;
+          self._runPanelUpdate(next, panelUpdBtn, panelStatusEl, function (ok) {
+            panelSel.disabled = false;
+            if (ok) return;
+            self._lastSt.panel_type = prev;
+            panelSel.value = prev;
+            clashoo.setPanel(prev);
+          });
+          return;
+        }
         return self._pollOverview(true);
       }).catch(function (e) {
         self._lastSt.panel_type = prev;
         ev.target.value = prev;
         ui.addNotification(null, E('p', _("Panel switch failed: ") + (e.message || e)));
       }).then(function () {
-        ev.target.disabled = false;
+        ev.target.disabled = downloading;
       });
     });
+
+    var panelUpdBtn = E('button', {
+      'class': 'btn cbi-button cl-btn-panel-update',
+      click: function () {
+        self._runPanelUpdate(panelSel.value, this, panelStatusEl);
+      }
+    }, _("Update"));
 
     return [
       E('div', { 'class': 'cl-ctrl' }, [
@@ -1751,12 +1777,7 @@ return view.extend({
         ]),
         E('div', { 'class': 'cl-ctrl-row' }, [
           panelSel,
-          E('button', {
-            'class': 'btn cbi-button cl-btn-panel-update',
-            click: function () {
-              self._runPanelUpdate(panelSel.value, this, panelStatusEl);
-            }
-          }, _("Update")),
+          panelUpdBtn,
           E('a', {
             'class': 'btn cbi-button cl-btn-panel-open',
             href: panelUrl,
@@ -1786,7 +1807,8 @@ return view.extend({
       ['host', host],
       ['hostname', host],
       ['port', dashPort],
-      ['secret', secret]
+      ['secret', secret],
+      ['panel', st.panel_key || '']
     ].map(function (kv) {
       return encodeURIComponent(kv[0]) + '=' + encodeURIComponent(kv[1] || '');
     }).join('&');
@@ -1835,7 +1857,7 @@ return view.extend({
           stack: st.stack_type || st.stack,
           config: st.config,
           core_type: st.core_type,
-          panel_type: st.panel_type,
+          panel_type: (st.panel_key || '').split('-')[0] || st.panel_type,
           dcore: st.dcore,
           configs: cfgData.configs || [],
           current: cfgData.current,

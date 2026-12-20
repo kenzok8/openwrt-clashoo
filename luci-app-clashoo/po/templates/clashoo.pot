@@ -1330,3 +1330,6 @@ msgstr ""
 
 msgid "✗ Submission failed"
 msgstr ""
+
+msgid "New panel is downloading and will switch when ready"
+msgstr ""

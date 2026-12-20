@@ -2,7 +2,7 @@
 
 'use strict';
 
-import { access, popen, glob, readfile, writefile, stat, lstat, unlink, open, rename, rmdir, lsdir } from 'fs';
+import { access, popen, glob, readfile, writefile, stat, lstat, unlink, open, rename, rmdir, lsdir, readlink } from 'fs';
 import { cursor } from 'uci';
 import * as ubus from 'ubus';
 
@@ -238,9 +238,18 @@ function activate_dashboard_panel(name) {
 let dir = dashboard_panel_dir(name);
 if (!access(dir + '/index.html', 'r'))
 return false;
+if (readlink('/etc/clashoo/dashboard') == dir)
+return true;
 system('rm -rf /etc/clashoo/dashboard >/dev/null 2>&1');
 system('ln -s ' + shell_quote(dir) + ' /etc/clashoo/dashboard >/dev/null 2>&1 || cp -a ' + shell_quote(dir) + ' /etc/clashoo/dashboard >/dev/null 2>&1');
 return true;
+}
+
+// 两款面板共用 /ui/，内核又不发缓存头；标识随面板和版本变化，拼进地址才不会打开缓存里的旧面板
+function dashboard_panel_key() {
+let st = stat('/etc/clashoo/dashboard/index.html');
+if (!st) return '';
+return replace(readlink('/etc/clashoo/dashboard') || '', /^.*dashboard-/, '') + '-' + st.mtime;
 }
 
 function get_core_type() {
@@ -1819,7 +1828,7 @@ if (configured_core == 'singbox')
 	conf_name = config;
 let dcore = c.get('clashoo', 'config', 'dcore') || '2';
 return { running, pid, dash_port, dash_pass, proxy_mode, conf_path: conf_name, config,
-         panel_type, tcp_mode, udp_mode, stack, enhanced_mode,
+         panel_type, panel_key: dashboard_panel_key(), tcp_mode, udp_mode, stack, enhanced_mode,
          effective_tcp_mode, effective_udp_mode,
          runtime_degraded, runtime_degrade_reason,
          health_status, health_detail, start_error, has_tun_device,
@@ -1887,6 +1896,7 @@ let conf_path = core_type == 'singbox' ? c.get('clashoo', 'config', 'singbox_act
                 c.get('clashoo', 'config', 'use_config') || '';
 c.commit('clashoo');
 let rc = system('uci commit clashoo >/dev/null 2>&1');
+activate_dashboard_panel(c.get('clashoo', 'config', 'dashboard_panel') || 'zashboard');
 // Issue #67: auto-start on first configuration. If the service is enabled
 // but not running (fresh install where the user configured settings but the
 // service never started), start it now so no reboot or manual Startup-page
@@ -2355,7 +2365,7 @@ let api = get_clash_api_auth();
 	let dcore = c.get('clashoo', 'config', 'dcore') || '2';
 
 	let status_payload = { running, pid, dash_port, dash_pass, proxy_mode, conf_path: conf_name, config,
-	                       panel_type, tcp_mode, udp_mode, stack, enhanced_mode,
+	                       panel_type, panel_key: dashboard_panel_key(), tcp_mode, udp_mode, stack, enhanced_mode,
 	                       effective_tcp_mode, effective_udp_mode,
 	                       runtime_degraded, runtime_degrade_reason,
 	                       health_status, health_detail, has_tun_device,

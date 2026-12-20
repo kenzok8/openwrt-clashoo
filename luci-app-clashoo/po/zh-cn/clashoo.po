@@ -1493,3 +1493,6 @@ msgstr "按从上到下顺序匹配，未命中的设备默认接管 DNS 并走�
 
 msgid "Update China IP list and GeoIP / GeoSite databases."
 msgstr "自动更新大陆直连 IP 段与 GeoIP / GeoSite 数据库。"
+
+msgid "New panel is downloading and will switch when ready"
+msgstr "新面板正在下载，完成后自动切换"
