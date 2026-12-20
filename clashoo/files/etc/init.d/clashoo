@@ -53,14 +53,6 @@ use_fw4_backend() {
 	command_exists fw4 && command_exists nft
 }
 
-backend_name() {
-	if use_fw4_backend; then
-		echo "fw4"
-	else
-		echo "unsupported"
-	fi
-}
-
 backend_apply_rules() {
 	if use_fw4_backend; then
 		/usr/share/clashoo/net/fw4.sh apply
@@ -722,12 +714,6 @@ _require_runtime_network_stack() {
 	fi
 
 	return 0
-}
-
-_service_enabled() {
-	local svc="$1"
-	[ -x "/etc/init.d/${svc}" ] || return 1
-	"/etc/init.d/${svc}" enabled >/dev/null 2>&1
 }
 
 # auto-detect core binary by priority: mihomo > clash-meta > built-in clash
@@ -2034,18 +2020,6 @@ check(){
 
 }
 
-rules(){
-#===========================================================================================================================
-		/usr/share/clashoo/net/fw4.sh apply >/dev/null 2>&1
-		return $?
-#=========================================================================================================================== 
-}	 
-
-
-restore() {
-	sh /usr/share/clashoo/runtime/restore.sh >/dev/null 2>&1
-}
-
 _config_needs_mmdb() {
 	grep -Eq '^[[:space:]]*-[[:space:]]*["'\'']?GEOIP,|^[[:space:]]*geoip:[[:space:]]|^[[:space:]]*geoip-code:[[:space:]]' "$CONFIG_YAML"
 }
@@ -2777,11 +2751,6 @@ fi
 }
 
 
-remove_mark(){
-		/usr/share/clashoo/net/fw4.sh remove >/dev/null 2>&1
-		return 0
-}
-
 stop_service() {
 	_clashoo_run_locked _stop_service_impl "$@"
 }
@@ -2803,9 +2772,6 @@ _stop_service_impl(){
 		
 			lang=$(uci get luci.main.lang 2>/dev/null)
 			tun_mode=$(uci get clashoo.config.tun_mode 2>/dev/null)
-
-			# server.list is read-only; just clean up merged temp files in /tmp
-			rm -f /tmp/clashoo/fake_filter.list /tmp/clashoo/fake_filter.yaml 2>/dev/null
 
 			log_msg "Stopping Clashoo" "正在停止 Clashoo"
 			for _ac_sig in TERM KILL; do

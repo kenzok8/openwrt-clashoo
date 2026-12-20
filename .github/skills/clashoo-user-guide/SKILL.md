@@ -59,7 +59,7 @@ init.d/clashoo  ──►  runtime/*、net/*、update/*、lib/* 脚本
 | `/etc/clashoo/config.yaml` | mihomo 运行配置（由所选订阅/配置文件加工而来） |
 | `/etc/sing-box/config.json` | sing-box 运行配置（由所选 profile normalize 而来） |
 | `/usr/share/sing-box/` | sing-box 工作目录，含 `cache.db`（fake-ip 反查表） |
-| `/usr/share/clashoo/runtime/` | 运行时脚本：`clashoo.sh`、`mixin.uc`、`dns_helpers.sh`、`iprules.sh`、`backup.sh`、`restore.sh` |
+| `/usr/share/clashoo/runtime/` | 运行时脚本：`clashoo.sh`、`mixin.uc`、`dns_helpers.sh`、`iprules.sh` |
 | `/usr/share/clashoo/net/` | 网络层：`fw4.sh`（防火墙）、`dns_auto_setup.sh`、`access_check*.sh`、`log_format.awk` |
 | `/usr/share/clashoo/lib/` | sing-box 转换链：`yaml2singbox.uc`、`normalize_singbox_config.uc`、`migrate_singbox.uc`、`templates/default.json` |
 | `/usr/share/clashoo/update/` | 更新脚本：内核/面板/GeoIP/订阅/组件/LightGBM |
