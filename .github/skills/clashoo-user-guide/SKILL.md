@@ -294,7 +294,7 @@ OpenClash / nikki / passwall 可能和 Clashoo 共用同名二进制（mihomo、
 ## 更新与定时任务
 
 `update/` 下各脚本**分组件独立更新**，便于定位失败：
-- `core_download.sh` 内核、`panel_download.sh` 面板、`geoip.sh` GeoIP/GeoSite、`subscription_update.sh` 订阅、`component_update.sh` 插件本体、`lgbm_update.sh` Smart 模型、`template_merge.sh` 模板复写、`update_all.sh` 汇总。
+- `core_download.sh` 内核、`panel_download.sh` 面板、`geoip.sh` GeoIP/GeoSite、`subscription_update.sh` 订阅（下载逻辑在 `sub_download.sh`，首次导入共用）、`component_update.sh` 插件本体、`lgbm_update.sh` Smart 模型、`template_merge.sh` 模板复写、`update_all.sh` 汇总。
 - **镜像回退**：`core_mirror_prefix`（默认 `gh-proxy.com`）→ 直连 GitHub 兜底。
 - **定时任务**（`add_cron`，写 `/etc/crontabs/root`）：清日志（`auto_clear_log`）、自动更新（`auto_update`→`update_all.sh`）、订阅自动更新（`auto_subscription_update`→每小时第 7 分跑 `subscription_update_cron.sh`）、Smart 模型自动更新（`smart_lgbm_auto_update`）。`refresh_cron` 在核心运行且非 core-only 时重建。
 
