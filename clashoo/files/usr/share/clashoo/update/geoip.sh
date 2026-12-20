@@ -68,7 +68,7 @@ detect_proxy() {
 }
 
 _fetch() {
-	url="$1"; target="$2"; proxy="$3"
+	local url="$1" target="$2" proxy="$3"
 	if command -v curl >/dev/null 2>&1; then
 		if [ -n "$proxy" ]; then
 			curl --proxy "$proxy" -fsSL --connect-timeout 15 --max-time 120 -A "Clash/OpenWRT" "$url" -o "$target"
@@ -80,9 +80,10 @@ _fetch() {
 	wget -q --timeout=120 --user-agent="Clash/OpenWRT" "$url" -O "$target"
 }
 
-# 多源拉取：本机代理 → 国内镜像（gh-proxy / ghfast / jsdelivr）→ 原 URL 兜底
+# 多源拉取：本机代理 → 国内镜像（gh-proxy / jsdelivr）→ 原 URL 兜底
+# Keep these local: callers reuse url and target after the call
 download_to() {
-	url="$1"; target="$2"
+	local url="$1" target="$2" proxy rest owner r1 repo r2 branch path m
 	[ -z "$url" ] && return 1
 
 	proxy="$(detect_proxy)"
@@ -99,17 +100,12 @@ download_to() {
 			branch="${r2%%/*}"; path="${r2#*/}"
 			for m in \
 				"https://gh-proxy.com/${url}" \
-				"https://ghfast.top/${url}" \
 				"https://cdn.jsdelivr.net/gh/${owner}/${repo}@${branch}/${path}"; do
 				_fetch "$m" "$target" "" && return 0
 			done
 			;;
 		https://github.com/*)
-			for m in \
-				"https://gh-proxy.com/${url}" \
-				"https://ghfast.top/${url}"; do
-				_fetch "$m" "$target" "" && return 0
-			done
+			_fetch "https://gh-proxy.com/${url}" "$target" "" && return 0
 			;;
 	esac
 
@@ -127,6 +123,14 @@ download_optional() {
 	fi
 	rm -f "$tmp_target" >/dev/null 2>&1
 	if download_to "$url" "$tmp_target"; then
+		# Optional data must not fill up small flash: keep 10 MiB free
+		need_kb=$(( $(wc -c <"$tmp_target") / 1024 + 10240 ))
+		free_kb="$(df -k "${target%/*}" 2>/dev/null | awk 'END {print $(NF-2)}')"
+		if [ -n "$free_kb" ] && [ "$free_kb" -lt "$need_kb" ]; then
+			rm -f "$tmp_target"
+			log "$name skip (not enough free space)"
+			return 0
+		fi
 		mv -f "$tmp_target" "$target" >/dev/null 2>&1 || return 1
 		chmod 644 "$target" >/dev/null 2>&1
 		log "$name updated"
