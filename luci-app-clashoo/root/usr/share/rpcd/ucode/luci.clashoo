@@ -4,6 +4,72 @@
 
 import { access, popen, glob, readfile, writefile, stat, lstat, unlink, open, rename, rmdir, lsdir } from 'fs';
 import { cursor } from 'uci';
+import * as ubus from 'ubus';
+
+const BIN_META_CACHE_FILE = '/tmp/clashoo/bin_meta.json';
+const SVC_CACHE_TTL_MS = 300;
+let _ubus_conn = null;
+let _ubus_svc_cache = {};
+let _bin_meta_cache = null;
+
+function mono_ms() {
+	let c = clock(true);
+	return c ? (c[0] * 1000 + int(c[1] / 1000000)) : (time() * 1000);
+}
+
+function invalidate_svc_cache() {
+	_ubus_svc_cache = {};
+}
+
+function ubus_conn(force_reconnect) {
+	if (force_reconnect && _ubus_conn) {
+		try { _ubus_conn.disconnect(); } catch (e) {}
+		_ubus_conn = null;
+	}
+	if (_ubus_conn === null) {
+		try { _ubus_conn = ubus.connect() || false; } catch (e) { _ubus_conn = false; }
+	}
+	return _ubus_conn || null;
+}
+
+function load_bin_meta_cache() {
+	if (_bin_meta_cache !== null) return _bin_meta_cache;
+	_bin_meta_cache = {};
+	let raw = access(BIN_META_CACHE_FILE, 'r') ? readfile(BIN_META_CACHE_FILE) : '';
+	if (raw) {
+		try {
+			let parsed = json(raw);
+			if (type(parsed) == 'object') _bin_meta_cache = parsed;
+		} catch (e) {}
+	}
+	return _bin_meta_cache;
+}
+
+function save_bin_meta_cache() {
+	if (_bin_meta_cache === null) return;
+	system('mkdir -p /tmp/clashoo >/dev/null 2>&1');
+	let tmp = BIN_META_CACHE_FILE + '.tmp.' + time();
+	if (writefile(tmp, sprintf('%J', _bin_meta_cache)) !== null)
+		rename(tmp, BIN_META_CACHE_FILE);
+	else
+		unlink(tmp);
+}
+
+function cached_file_meta(key, path, compute_fn) {
+	let st = stat(path);
+	if (!st) return '';
+	let sig = st.mtime + ':' + st.size;
+	let cache = load_bin_meta_cache();
+	let entry = cache[key];
+	if (type(entry) == 'object' && entry.sig == sig && entry.val != null)
+		return entry.val;
+	let val = compute_fn() || '';
+	if (length(val) > 0) {
+		cache[key] = { sig: sig, val: val };
+		save_bin_meta_cache();
+	}
+	return val;
+}
 
 // 兼容 ucode < 2026-10-10：原生缺少 mkdtemp，改用 mktemp -d
 function mkdtemp(tpl) {
@@ -224,18 +290,41 @@ function get_service_name() {
 return get_core_type() === 'singbox' ? 'clashoo' : get_mihomo_service_name();
 }
 
-// 只看 procd 自家实例 PID。pidof 会撞 openclash / nikki / passwall 的同名进程，
-// 用 ubus 走 procd 真相来源；instance 为空时保留旧的 wildcard 行为。
+// 只看 procd 自家实例 PID。通过原生 ubus IPC + 300ms 短窗缓存，避免 rpcd 常驻进程锁死旧状态。
 function procd_instance_pid(service, instance) {
-let filter = instance ? '@.' + service + '.instances.' + instance + '.pid' :
-  '@["' + service + '"].instances.*.pid';
-let query = '{"name":"' + service + '","verbose":true}';
-let p = popen('ubus call service list ' + shell_quote(query) +
-  ' 2>/dev/null | jsonfilter -e ' + shell_quote(filter) + ' 2>/dev/null | head -n1');
-if (!p) return 0;
-let s = trim(p.read('all'));
-p.close();
-let pid = int(s) || 0;
+let now = mono_ms();
+let entry = _ubus_svc_cache[service];
+let svc_data;
+if (type(entry) == 'object' && (now - entry.ts) >= 0 && (now - entry.ts) < SVC_CACHE_TTL_MS) {
+	svc_data = entry.data;
+} else {
+	svc_data = null;
+	let conn = ubus_conn(false);
+	if (conn) {
+		try { svc_data = conn.call('service', 'list', { name: service, verbose: true }); }
+		catch (e) { svc_data = null; }
+	}
+	if (svc_data == null) {
+		conn = ubus_conn(true);
+		if (conn) {
+			try { svc_data = conn.call('service', 'list', { name: service, verbose: true }); }
+			catch (e) { svc_data = null; }
+		}
+	}
+	svc_data = svc_data || {};
+	_ubus_svc_cache[service] = { ts: now, data: svc_data };
+}
+let insts = (svc_data[service] && svc_data[service].instances) ? svc_data[service].instances : null;
+if (type(insts) != 'object') return 0;
+let pid = 0;
+if (instance) {
+	pid = int((insts[instance] && insts[instance].pid) || 0) || 0;
+} else {
+	for (let k in keys(insts)) {
+		let p = int((insts[k] && insts[k].pid) || 0) || 0;
+		if (p > 0) { pid = p; break; }
+	}
+}
 if (pid > 0 && !access('/proc/' + pid, 'r')) pid = 0;
 return pid;
 }
@@ -351,14 +440,16 @@ return ip;
 
 function get_core_version(binary) {
 if (!binary) return '';
-let cmd = match(binary, /sing-box(-[a-z]+)?$/)
-? (shell_quote(binary) + ' version 2>&1 | head -1')
-: (shell_quote(binary) + ' -v 2>&1 | head -1');
-let p = popen(cmd);
-if (!p) return '';
-let v = trim(p.read('all'));
-p.close();
-return v;
+return cached_file_meta('ver:' + binary, binary, function() {
+	let cmd = match(binary, /sing-box(-[a-z]+)?$/)
+		? (shell_quote(binary) + ' version 2>&1 | head -1')
+		: (shell_quote(binary) + ' -v 2>&1 | head -1');
+	let p = popen(cmd);
+	if (!p) return '';
+	let v = trim(p.read('all'));
+	p.close();
+	return v;
+});
 }
 
 /* eBPF 入站只存在于第三方 mihomo 分支（如 alpha-smart-xxx-ebpf），
@@ -416,9 +507,8 @@ let migrate_singbox;
 
 function prepare_singbox_runtime(candidate, staged) {
 let active = candidate || uci_get('clashoo', 'config', 'singbox_active') || '';
-let src = active ? (SINGBOX_DIR + '/' + active) : SINGBOX_RUNTIME_CONFIG;
-if (!candidate && !access(src, 'r')) src = SINGBOX_RUNTIME_CONFIG;
-if (!access(src, 'r'))
+let src = SINGBOX_DIR + '/' + active;
+if (!active || !access(src, 'r'))
 	return { success: false, message: '请先生成或选择 sing-box 配置文件' };
 
 system('mkdir -p ' + shell_quote(SINGBOX_RUNTIME_DIR) + ' ' + shell_quote(SINGBOX_WORKDIR) + ' >/dev/null 2>&1');
@@ -534,6 +624,19 @@ push(out, line);
 return join('\n', out);
 }
 
+// 核心多以 UTC 记时，按时间戳自带偏移换算成路由器本地时间，日期随之进位
+function core_local_time(date, time, offset) {
+let d = split(date, '-'), t = split(time, ':');
+let ts = timegm({
+    year: int(d[0], 10), mon: int(d[1], 10), mday: int(d[2], 10),
+    hour: int(t[0], 10), min: int(t[1], 10), sec: int(t[2], 10)
+});
+let o = match(offset || '', /([+-])(\d{2}):?(\d{2})$/);
+if (o) ts -= (o[1] === '-' ? -1 : 1) * (int(o[2], 10) * 3600 + int(o[3], 10) * 60);
+let lt = localtime(ts);
+return sprintf('%02d-%02d %02d:%02d:%02d', lt.mon, lt.mday, lt.hour, lt.min, lt.sec);
+}
+
 function reformat_core_line(line) {
 if (match(line, /^(===|---)/)) return line;
 // Extract local time+date "May 26 23:16:18 2026" → "05-26 23:16:18"
@@ -549,30 +652,27 @@ if (syslog_tm) {
 let msg = replace(line, /^.*?\[\d+\]:\s*/, '');
 if (msg === line) msg = line;
 // mihomo: time="YYYY-MM-DDTHH:MM:SS..." level=LEVEL msg="TEXT"
-let mm = match(msg, /^time="\d{4}-(\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})[^"]*"\s+level=(\w+)\s+msg="(.*)"\s*$/);
+let mm = match(msg, /^time="(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})([^"]*)"\s+level=(\w+)\s+msg="(.*)"\s*$/);
 if (mm) {
-    let t = local_t ? local_t : mm[1] + ' ';
-    let h = +substr(mm[2], 0, 2); t += sprintf('%02d', (h + 8) % 24) + substr(mm[2], 2);
-    if (mm[3] === 'info') return t + ' ' + mm[4];
-    return t + ' [' + mm[3] + '] ' + mm[4];
+    let t = local_t || core_local_time(mm[1], mm[2], mm[3]);
+    if (mm[4] === 'info') return t + ' ' + mm[5];
+    return t + ' [' + mm[4] + '] ' + mm[5];
 }
 // sing-box ISO "T" format: "YYYY-MM-DDTHH:MM:SS... LEVEL message"
-let sm = match(msg, /^\d{4}-(\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})[^ ]* +(\w+) +(.*)/);
+let sm = match(msg, /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})([^ ]*) +(\w+) +(.*)/);
 if (sm) {
-    let t = local_t ? local_t : sm[1] + ' ';
-    let h = +substr(sm[2], 0, 2); t += sprintf('%02d', (h + 8) % 24) + substr(sm[2], 2);
-    let lvl = lc(sm[3]);
-    if (lvl === 'info') return t + ' ' + sm[4];
-    return t + ' [' + lvl + '] ' + sm[4];
+    let t = local_t || core_local_time(sm[1], sm[2], sm[3]);
+    let lvl = lc(sm[4]);
+    if (lvl === 'info') return t + ' ' + sm[5];
+    return t + ' [' + lvl + '] ' + sm[5];
 }
 // sing-box space format: "[+0000] YYYY-MM-DD HH:MM:SS LEVEL message"
-let ss = match(msg, /^[+-]\d{4} \d{4}-\d{2}-\d{2} (\d{2}:\d{2}:\d{2}) +(\w+) +(.*)/);
+let ss = match(msg, /^([+-]\d{4}) (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) +(\w+) +(.*)/);
 if (ss) {
-    let t = local_t;
-    if (!t) { let h = +substr(ss[1], 0, 2); t = sprintf('%02d', (h + 8) % 24) + substr(ss[1], 2); }
-    let lvl = lc(ss[2]);
-    if (lvl === 'info') return t + ' ' + ss[3];
-    return t + ' [' + lvl + '] ' + ss[3];
+    let t = local_t || core_local_time(ss[2], ss[3], ss[1]);
+    let lvl = lc(ss[4]);
+    if (lvl === 'info') return t + ' ' + ss[5];
+    return t + ' [' + lvl + '] ' + ss[5];
 }
 // fallback: strip ISO timestamp, keep syslog time
 msg = replace(msg, /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[^ ]*\s*/, '');
@@ -687,7 +787,6 @@ if (core_family == 'singbox') {
 	let active_name = replace(active, /^.*\//, '');
 	/* 文件已被删除时不返回 stale 名 */
 	if (active_name && access(SINGBOX_DIR + '/' + active_name, 'r')) return active_name;
-	if (access(SINGBOX_RUNTIME_CONFIG, 'r')) return 'config.json';
 	return '';
 }
 
@@ -701,27 +800,14 @@ function get_display_config_name(core_family) {
 core_family = core_family || get_core_type();
 
 if (core_family == 'singbox') {
-	let active = uci_get('clashoo', 'config', 'singbox_active') || '';
-	let active_name = replace(active, /^.*\//, '');
-	if (active_name) {
-		if (match(active_name, /\.singbox\.json$/))
-			return replace(active_name, /\.singbox\.json$/, '.json');
-		return active_name;
-	}
-	if (access(SINGBOX_RUNTIME_CONFIG, 'r'))
-		return 'config.json';
-	return 'config.json';
+	return replace(get_current_config('singbox'), /\.singbox\.json$/, '.json');
 }
 
 return get_current_config('mihomo');
 }
 
 function now_epoch_sec() {
-let p = popen('date +%s 2>/dev/null');
-if (!p) return 0;
-let raw = trim(p.read('all'));
-p.close();
-return raw ? int(raw) : 0;
+return time();
 }
 
 function default_probe_result() {
@@ -794,9 +880,8 @@ let cmd = readfile('/proc/' + pid + '/cmdline') || '';
 return index(cmd, 'access_check_daemon.sh') >= 0;
 }
 
+// On-demand access check: never spawn a 24x7 background polling daemon when no UI is open.
 function ensure_access_check_daemon() {
-if (access_check_daemon_running()) return true;
-system('nohup nice -n 19 sh /usr/share/clashoo/net/access_check_daemon.sh >/dev/null 2>&1 </dev/null &');
 return true;
 }
 
@@ -852,10 +937,11 @@ let q = shell_quote(pkg);
 return shell_read("if command -v opkg >/dev/null 2>&1; then opkg status " + q + " 2>/dev/null | awk -F': ' '/^Version:/{print $2; exit}'; elif command -v apk >/dev/null 2>&1; then apk list -I " + q + " 2>/dev/null | awk '{print $1; exit}' | sed -n 's/^" + pkg + "-//p'; fi");
 }
 
-// lgbm has no version; use a short sha256 of the model as its identifier (like Smart's hash)
+// lgbm has no version; cache short sha256 by (mtime, size) so 2s polling never re-hashes 9MB.
 function lgbm_local_ver() {
-if (!stat('/etc/clashoo/Model.bin')) return '';
-return trim(shell_read("sha256sum /etc/clashoo/Model.bin 2>/dev/null | cut -c1-12") || '');
+return cached_file_meta('sha:Model.bin', '/etc/clashoo/Model.bin', function() {
+	return trim(shell_read("sha256sum /etc/clashoo/Model.bin 2>/dev/null | cut -c1-12") || '');
+});
 }
 
 function file_mtime_label(path) {
@@ -1296,6 +1382,22 @@ let info = { has_port: false, port: '', has_secret: false, secret: '' };
 if (!access(path, 'r')) return info;
 let raw = readfile(path) || '';
 if (!raw) return info;
+
+// config.yaml may be a symlink to the compiled single-line JSON runtime config.
+if (substr(ltrim(raw), 0, 1) == '{') {
+	let cfg = null;
+	try { cfg = json(raw); } catch (e) { return info; }
+	if (type(cfg) != 'object') return info;
+	if (cfg['external-controller'] != null) {
+		info.has_port = true;
+		info.port = parse_controller_port('' + cfg['external-controller'], '9090');
+	}
+	if (cfg.secret != null) {
+		info.has_secret = true;
+		info.secret = '' + cfg.secret;
+	}
+	return info;
+}
 
 for (let line in split(raw, '\n')) {
 	line = trim(line || '');
@@ -2136,6 +2238,7 @@ return { success: false, error: 'version_failed', message: '' + e };
 status: {
 call: function() {
 try {
+invalidate_svc_cache();
 let c = cursor();
 c.load('clashoo');
 let configured_core = get_core_type();
@@ -2157,6 +2260,8 @@ let runtime_degraded = runtime_state_get('degraded') == '1';
 let runtime_degrade_reason = runtime_state_get('degrade_reason') || '';
 let health_status = runtime_state_get('health_status') || (running ? 'unknown' : 'stopped');
 let health_detail = runtime_state_get('health_detail') || '';
+// 未运行时 health 统一报 stopped，启动失败的原因单独给出
+let start_error = (!running && health_status == 'fail' && match(health_detail, /^(preflight|start):/)) ? health_detail : '';
 if (!running) {
 	health_status = 'stopped';
 	if (health_detail != 'boot_disabled' && health_detail != 'service_disabled')
@@ -2167,14 +2272,14 @@ let local_ip = get_local_ip();
 let config = get_display_config_name(configured_core);
 let slash = rindex(conf_path, '/');
 let conf_name = slash >= 0 ? substr(conf_path, slash + 1) : conf_path;
-if (configured_core == 'singbox' && config)
+if (configured_core == 'singbox')
 	conf_name = config;
 let dcore = c.get('clashoo', 'config', 'dcore') || '2';
 return { running, pid, dash_port, dash_pass, proxy_mode, conf_path: conf_name, config,
          panel_type, tcp_mode, udp_mode, stack, enhanced_mode,
          effective_tcp_mode, effective_udp_mode,
          runtime_degraded, runtime_degrade_reason,
-         health_status, health_detail, has_tun_device,
+         health_status, health_detail, start_error, has_tun_device,
          core_type: configured_core, dcore, local_ip,
          core_is_ebpf: core_is_ebpf_build(find_binary()),
          has_smart: !!find_smart_binary() };
@@ -2186,24 +2291,31 @@ return { success: false, error: 'status_failed', message: '' + e };
 
 reload: {
 call: function() {
+invalidate_svc_cache();
 let svc = get_service_name();
-return { success: system('service ' + svc + ' reload >/dev/null 2>&1') == 0 };
+let ok = system('service ' + svc + ' reload >/dev/null 2>&1') == 0;
+invalidate_svc_cache();
+return { success: ok };
 }
 },
 
 restart: {
 call: function() {
+invalidate_svc_cache();
 return { success: system('sh /usr/share/clashoo/rpc/rpc_async.sh restart >/dev/null 2>&1') == 0 };
 }
 },
 
 start: {
 call: function() {
+invalidate_svc_cache();
 let c = cursor();
 c.load('clashoo');
 c.set('clashoo', 'config', 'enable', '1');
 c.commit('clashoo');
 system('/etc/init.d/clashoo enable >/dev/null 2>&1');
+// 启动是异步的，先清掉上次的失败记录，免得页面误报
+unlink('/tmp/clashoo/runtime_state');
 system('sh /usr/share/clashoo/rpc/rpc_async.sh start >/dev/null 2>&1');
 return { success: true };
 }
@@ -2211,6 +2323,7 @@ return { success: true };
 
 stop: {
 call: function() {
+invalidate_svc_cache();
 let c = cursor();
 c.load('clashoo');
 c.set('clashoo', 'config', 'enable', '0');
@@ -2235,14 +2348,18 @@ let rc = system('uci commit clashoo >/dev/null 2>&1');
 // but not running (fresh install where the user configured settings but the
 // service never started), start it now so no reboot or manual Startup-page
 // restart is needed. Fire-and-forget like the other service operations.
-if (rc == 0 && enabled && conf_path != '' && !is_running())
+if (rc == 0 && enabled && conf_path != '' && !is_running()) {
+	invalidate_svc_cache();
 	system('sh /usr/share/clashoo/rpc/rpc_async.sh start >/dev/null 2>&1');
+	invalidate_svc_cache();
+}
 return { success: rc === 0 };
 }
 },
 
 dns_auto_setup: {
 call: function() {
+invalidate_svc_cache();
 let running = is_running();
 let p = popen('sh /usr/share/clashoo/net/dns_auto_setup.sh --apply 2>/dev/null');
 if (!p) return { success: false, message: 'DNS 自动配置启动失败' };
@@ -2256,7 +2373,9 @@ if (!res || !res.success)
 return res || { success: false, message: 'DNS 自动配置失败' };
 res.restarted = false;
 if (running) {
+	invalidate_svc_cache();
 	system('sh /usr/share/clashoo/rpc/rpc_async.sh restart >/dev/null 2>&1');
+	invalidate_svc_cache();
 	res.restarted = true;
 }
 return res;
@@ -2266,27 +2385,38 @@ return res;
 set_mode: {
 args: { mode: 'mode' },
 call: function(req) {
-	let mode = req.args?.mode || 'fake-ip';
-	if (mode != 'fake-ip' && mode != 'redir-host' && mode != 'tun-system' && mode != 'tun-gvisor' && mode != 'tun-mixed' && mode != 'tun-mips')
-	return { error: 'invalid mode' };
+	let mode = req.args?.mode || 'redirect-tproxy';
+	if (mode != 'redirect-tproxy' && mode != 'tproxy' && mode != 'fake-ip' && mode != 'redir-host' && mode != 'tun-system' && mode != 'tun-gvisor' && mode != 'tun-mixed' && mode != 'tun-mips')
+		return { error: 'invalid mode' };
 	let c = cursor(); c.load('clashoo');
 	if (mode == 'tun-system' || mode == 'tun-gvisor' || mode == 'tun-mixed' || mode == 'tun-mips') {
-	c.set('clashoo', 'config', 'tun_mode', '1');
-	c.set('clashoo', 'config', 'tcp_mode', 'tun');
-	c.set('clashoo', 'config', 'udp_mode', 'tun');
-	c.set('clashoo', 'config', 'stack', mode == 'tun-mixed' ? 'mixed' : (mode == 'tun-gvisor' ? 'gvisor' : (mode == 'tun-mips' ? 'mips' : 'system')));
-	c.set('clashoo', 'config', 'enable_udp', '1');
-	c.set('clashoo', 'config', 'enhanced_mode', 'fake-ip');
-} else {
-	c.set('clashoo', 'config', 'tun_mode', '0');
-	c.set('clashoo', 'config', 'tcp_mode', 'redirect');
-	c.set('clashoo', 'config', 'udp_mode', 'tproxy');
-	c.set('clashoo', 'config', 'enhanced_mode', mode == 'redir-host' ? 'redir-host' : 'fake-ip');
-}
-c.commit('clashoo');
-system('uci commit clashoo >/dev/null 2>&1');
-if (is_running()) system('sh /usr/share/clashoo/rpc/rpc_async.sh restart >/dev/null 2>&1');
-return { success: true };
+		c.set('clashoo', 'config', 'tun_mode', '1');
+		c.set('clashoo', 'config', 'tcp_mode', 'tun');
+		c.set('clashoo', 'config', 'udp_mode', 'tun');
+		c.set('clashoo', 'config', 'stack', mode == 'tun-mixed' ? 'mixed' : (mode == 'tun-gvisor' ? 'gvisor' : (mode == 'tun-mips' ? 'mips' : 'system')));
+		c.set('clashoo', 'config', 'enable_udp', '1');
+	} else if (mode == 'tproxy') {
+		c.set('clashoo', 'config', 'tun_mode', '0');
+		c.set('clashoo', 'config', 'tcp_mode', 'tproxy');
+		c.set('clashoo', 'config', 'udp_mode', 'tproxy');
+	} else if (mode == 'redirect-tproxy') {
+		c.set('clashoo', 'config', 'tun_mode', '0');
+		c.set('clashoo', 'config', 'tcp_mode', 'redirect');
+		c.set('clashoo', 'config', 'udp_mode', 'tproxy');
+	} else {
+		c.set('clashoo', 'config', 'tun_mode', '0');
+		c.set('clashoo', 'config', 'tcp_mode', 'redirect');
+		c.set('clashoo', 'config', 'udp_mode', 'tproxy');
+		c.set('clashoo', 'config', 'enhanced_mode', mode == 'redir-host' ? 'redir-host' : 'fake-ip');
+	}
+	c.commit('clashoo');
+	system('uci commit clashoo >/dev/null 2>&1');
+	invalidate_svc_cache();
+	if (is_running()) {
+		system('sh /usr/share/clashoo/rpc/rpc_async.sh restart >/dev/null 2>&1');
+		invalidate_svc_cache();
+	}
+	return { success: true };
 }
 },
 
@@ -2299,7 +2429,11 @@ return { error: 'invalid mode' };
 let c = cursor(); c.load('clashoo');
 c.set('clashoo', 'config', 'p_mode', mode);
 c.commit('clashoo');
-if (is_running()) system('service ' + get_service_name() + ' restart >/dev/null 2>&1');
+invalidate_svc_cache();
+if (is_running()) {
+	system('service ' + get_service_name() + ' restart >/dev/null 2>&1');
+	invalidate_svc_cache();
+}
 return { success: true };
 }
 },
@@ -2317,7 +2451,16 @@ let target_error = core_target_error(core, dcore);
 if (target_error)
 return { success: false, error: target_error.error, message: target_error.message };
 
+invalidate_svc_cache();
 let running_before = is_running();
+let pid_before = procd_instance_pid('clashoo');
+
+// 运行中切换会先停掉当前内核，没有配置就直接拒绝，避免断网
+if (core == 'singbox' && running_before && action == 'apply') {
+	let active = uci_get('clashoo', 'config', 'singbox_active') || '';
+	if (!active || !access(SINGBOX_DIR + '/' + active, 'r'))
+		return { success: false, error: 'singbox_profile_missing', message: '没有可用的 sing-box 配置，当前内核继续运行。请先停止服务，切换到 sing-box 后在配置页导入' };
+}
 
 let c = cursor(); c.load('clashoo');
 c.set('clashoo', 'config', 'core_type', core);
@@ -2336,15 +2479,18 @@ let restarting = false;
 if (action == 'save') {
 	// Persist only. The selected core takes effect on the next start/restart.
 }
-else if (running_before && action == 'stop')
+else if (running_before && action == 'stop') {
 	system('sh /usr/share/clashoo/rpc/rpc_async.sh stop >/dev/null 2>&1');
+	invalidate_svc_cache();
+}
 else if (running_before && action == 'apply') {
 	system('sh /usr/share/clashoo/rpc/rpc_async.sh restart >/dev/null 2>&1');
+	invalidate_svc_cache();
 	restarting = true;
 }
 
 return { success: true, core_type: core, dcore,
-	running_before, restarting, stopped: running_before && action == 'stop' };
+	running_before, pid_before, restarting, stopped: running_before && action == 'stop' };
 }
 },
 
@@ -2352,7 +2498,7 @@ set_panel: {
 args: { name: 'name' },
 call: function(req) {
 let name = req.args?.name || 'zashboard';
-if (name != 'metacubexd' && name != 'yacd' && name != 'zashboard' && name != 'razord')
+if (name != 'metacubexd' && name != 'zashboard')
 name = 'zashboard';
 let c = cursor(); c.load('clashoo');
 c.set('clashoo', 'config', 'dashboard_panel', name);
@@ -2369,17 +2515,13 @@ call: function(req) {
 if (access('/var/run/panel_downloading', 'r'))
 return { success: false, busy: true, message: '面板正在下载' };
 let name = req.args?.name || 'zashboard';
-if (name != 'metacubexd' && name != 'yacd' && name != 'zashboard' && name != 'razord')
+if (name != 'metacubexd' && name != 'zashboard')
 name = 'zashboard';
 let c = cursor(); c.load('clashoo');
 c.set('clashoo', 'config', 'dashboard_panel', name);
 c.commit('clashoo');
 system('uci commit clashoo >/dev/null 2>&1');
-let pretty = name;
-if (name == 'metacubexd') pretty = 'MetaCubeXD';
-else if (name == 'yacd') pretty = 'YACD';
-else if (name == 'zashboard') pretty = 'Zashboard';
-else if (name == 'razord') pretty = 'Razord';
+let pretty = (name == 'metacubexd') ? 'MetaCubeXD' : 'Zashboard';
 system("printf '%s - 面板更新任务已提交: " + shell_quote(pretty) + "\\n' \"$(date '+%Y-%m-%d %H:%M:%S')\" >>/tmp/clash_update.txt");
 // seed an immediate state so the UI poller never reads a stale prior result
 system("touch /var/run/panel_downloading; printf 'downloading:" + shell_quote(name) + ":开始下载' >/tmp/clash_panel_download_state");
@@ -2427,8 +2569,11 @@ c.load('clashoo');
 c.set('clashoo', 'config', 'singbox_active', name);
 c.commit('clashoo');
 
-if (is_running() && (running_core_family() == 'singbox' || get_core_type() == 'singbox'))
-system('service ' + get_service_name() + ' restart >/dev/null 2>&1');
+invalidate_svc_cache();
+if (is_running() && (running_core_family() == 'singbox' || get_core_type() == 'singbox')) {
+	system('service ' + get_service_name() + ' restart >/dev/null 2>&1');
+	invalidate_svc_cache();
+}
 
 return { success: true, family: 'singbox', current: name };
 }
@@ -2444,7 +2589,11 @@ let c = cursor(); c.load('clashoo');
 c.set('clashoo', 'config', 'use_config', found_path);
 c.set('clashoo', 'config', 'config_type', found_type);
 c.commit('clashoo');
-if (is_running()) system('service ' + get_service_name() + ' restart >/dev/null 2>&1');
+invalidate_svc_cache();
+if (is_running()) {
+	system('service ' + get_service_name() + ' restart >/dev/null 2>&1');
+	invalidate_svc_cache();
+}
 return { success: true, family: 'mihomo', current: name };
 }
 },
@@ -2802,6 +2951,7 @@ try {
 overview: {
 call: function() {
 try {
+	invalidate_svc_cache();
 	let c = cursor();
 	c.load('clashoo');
 	let configured_core = get_core_type();
@@ -2833,7 +2983,7 @@ let api = get_clash_api_auth();
 	let config = get_display_config_name(configured_core);
 	let slash = rindex(conf_path, '/');
 	let conf_name = slash >= 0 ? substr(conf_path, slash + 1) : conf_path;
-	if (configured_core == 'singbox' && config) conf_name = config;
+	if (configured_core == 'singbox') conf_name = config;
 	let dcore = c.get('clashoo', 'config', 'dcore') || '2';
 
 	let status_payload = { running, pid, dash_port, dash_pass, proxy_mode, conf_path: conf_name, config,
@@ -2842,6 +2992,7 @@ let api = get_clash_api_auth();
 	                       runtime_degraded, runtime_degrade_reason,
 	                       health_status, health_detail, has_tun_device,
 	                       core_type: configured_core, dcore, local_ip,
+	                       core_is_ebpf: core_is_ebpf_build(find_binary()),
 	                       has_mihomo_stable: has_mihomo_stable(),
 	                       has_mihomo_alpha: !!access('/usr/share/clashoo/bin/mihomo-alpha', 'x'),
 	                       has_singbox_stable: !!access(SINGBOX_BINARY_PATHS[0], 'x'),
@@ -4248,7 +4399,9 @@ if (system('mv -f ' + shell_quote(prepared.path) + ' ' + shell_quote(SINGBOX_RUN
   c.commit('clashoo');
   return { success: false, error: 'runtime_failed', message: '无法提交 sing-box 运行配置' };
 }
+invalidate_svc_cache();
 system('sh /usr/share/clashoo/rpc/rpc_async.sh ' + (running ? 'restart' : 'start') + ' >/dev/null 2>&1');
+invalidate_svc_cache();
 return { success: true };
 }
 },
@@ -4410,7 +4563,7 @@ let ext_port = uci_get('clashoo', 'config', 'dash_port') || '9090';
 
 if (!sub_url || !match(sub_url, /^https?:\/\//))
   return { success: false, error: 'invalid_url', message: '请输入有效的订阅链接' };
-if (converter != '' && converter != 'kidsqq' && converter != 'xeton' && converter != 'v1mk')
+if (converter != '' && converter != 'dllkids')
   return { success: false, error: 'invalid_converter' };
 
 if (!name) name = 'singbox';
@@ -4508,9 +4661,7 @@ if (!config_obj && system('command -v ucode >/dev/null 2>&1') == 0 &&
 // Step 3: 仅用户明确选择外部转换器时才把完整订阅链接交给该服务。
 if (!config_obj && converter) {
   let converters = {
-    kidsqq: ['https://sub.kidsqq.cn/singbox?selectedRules=%5B%22Location%3ACN%22%2C%22Private%22%2C%22Non-China%22%2C%22Github%22%2C%22Google%22%2C%22Youtube%22%2C%22AI%2BServices%22%2C%22Telegram%22%2C%22Ad%2BBlock%22%2C%22Streaming%22%2C%22Apple%22%2C%22Social%2BMedia%22%5D&customRules=%5B%5D&group_by_country=true', 'config'],
-    xeton: ['https://sub.xeton.dev/sub?target=singbox', 'url'],
-    v1mk: ['https://api.v1.mk/sub?target=singbox', 'url']
+    dllkids: ['https://sub.dllkids.xyz/singbox?selectedRules=%5B%22Location%3ACN%22%2C%22Private%22%2C%22Non-China%22%2C%22Github%22%2C%22Google%22%2C%22Youtube%22%2C%22AI%2BServices%22%2C%22Telegram%22%2C%22Ad%2BBlock%22%2C%22Streaming%22%2C%22Apple%22%2C%22Social%2BMedia%22%5D&customRules=%5B%5D&group_by_country=true', 'config']
   };
   let cv = converters[converter];
   if (writefile(tmp_url, sub_url) !== null) {

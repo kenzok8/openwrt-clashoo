@@ -91,18 +91,21 @@ for f in /etc/clashoo/Country.mmdb /etc/clashoo/geoip.metadb; do
 	[ -f "$f" ] && printf '%-46s %s\n' "$f" "$(ls -lh "$f" 2>/dev/null | awk '{print $5}')"
 done
 
+NFT_TABLE="clashoo"
+nft list table inet "$NFT_TABLE" >/dev/null 2>&1 || NFT_TABLE="fw4"
+
 set_count() {
-	nft list set inet fw4 "$1" 2>/dev/null | tr ',' '\n' | grep -cE '[0-9a-fA-F]+[.:].*/'
+	nft list set inet "$NFT_TABLE" "$1" 2>/dev/null | tr ',' '\n' | grep -cE '[0-9a-fA-F]+[.:].*/'
 }
 
-section "防火墙绕过规则"
-if nft list sets inet fw4 2>/dev/null | grep -q clashoo_china; then
-	for ch in dstnat mangle_prerouting; do
-		nft -a list chain inet fw4 "$ch" 2>/dev/null |
-			grep -E '@clashoo_china6? ' | sed "s|^[[:space:]]*|  ${ch}: |"
+section "防火墙绕过与 Fast-Path 状态 (table inet ${NFT_TABLE})"
+if nft list sets inet "$NFT_TABLE" 2>/dev/null | grep -q clashoo_china; then
+	for ch in prerouting_nat prerouting_mangle forward_guard dstnat mangle_prerouting; do
+		nft -a list chain inet "$NFT_TABLE" "$ch" 2>/dev/null |
+			grep -E '@clashoo_china6?|socket transparent|ct mark 0x16[34]|dport 853' | sed "s|^[[:space:]]*|  ${ch}: |"
 	done
 	echo
-	echo "已加载元素数（nft auto-merge 会合并相邻网段，少于文件行数属正常）:"
+	echo "已加载元素数（已启用 policy performance）:"
 	bool_on "$bypass4" && printf '  clashoo_china  : %s\n' "$(set_count clashoo_china)"
 	bool_on "$bypass6" && printf '  clashoo_china6 : %s\n' "$(set_count clashoo_china6)"
 else
@@ -155,7 +158,7 @@ else
 					*)   bool_on "$bypass4" || continue
 					     set_name=clashoo_china ;;
 				esac
-				if nft get element inet fw4 "$set_name" "{ $dip }" >/dev/null 2>&1; then
+				if nft get element inet "$NFT_TABLE" "$set_name" "{ $dip }" >/dev/null 2>&1; then
 					hit=$((hit + 1))
 					printf '  %-40s -> %s\n' "$dip" "$chain" >> "${CONN_JSON}.bad"
 				fi

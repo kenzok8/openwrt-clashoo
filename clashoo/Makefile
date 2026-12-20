@@ -5,7 +5,7 @@ PKG_UPSTREAM_VERSION:=1.19.35
 PKG_UPSTREAM_TAG:=v$(PKG_UPSTREAM_VERSION)
 PKG_SHORT_SHA:=af0c8cd
 
-PKG_VERSION:=2026.12.14.$(PKG_UPSTREAM_VERSION)
+PKG_VERSION:=2026.12.16.$(PKG_UPSTREAM_VERSION)
 PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-stable-$(PKG_UPSTREAM_TAG)-$(PKG_SHORT_SHA).tar.gz
@@ -59,6 +59,8 @@ define Package/clashoo/install
 
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_DIR) $(1)/etc/config
+	$(INSTALL_DIR) $(1)/usr/share/nftables.d/chain-pre/input
+	$(INSTALL_DIR) $(1)/usr/share/nftables.d/chain-pre/forward
 	$(INSTALL_DIR) $(1)/etc/clashoo
 	$(INSTALL_DIR) $(1)/etc/clashoo/provider
 	$(INSTALL_DIR) $(1)/etc/clashoo/proxyprovider
@@ -72,6 +74,8 @@ define Package/clashoo/install
 
 	$(INSTALL_BIN) $(CURDIR)/files/etc/init.d/clashoo $(1)/etc/init.d/clashoo
 	$(INSTALL_CONF) $(CURDIR)/files/etc/config/clashoo $(1)/etc/config/clashoo
+	ln -sf /var/run/clash/fw4_tun_input.nft $(1)/usr/share/nftables.d/chain-pre/input/99-clashoo-tun.nft
+	ln -sf /var/run/clash/fw4_tun_forward.nft $(1)/usr/share/nftables.d/chain-pre/forward/99-clashoo-tun.nft
 	$(INSTALL_DATA) $(CURDIR)/files/etc/config/clashoo $(1)/usr/share/clashoo/clashoo.default
 	$(CP) $(CURDIR)/files/usr/share/clashoo/* $(1)/usr/share/clashoo/
 	$(INSTALL_BIN) $(CURDIR)/files/usr/share/clashoo/migrate_lan_acl.sh $(1)/usr/share/clashoo/migrate_lan_acl.sh
