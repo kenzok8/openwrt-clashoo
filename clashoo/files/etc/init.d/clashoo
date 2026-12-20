@@ -174,7 +174,6 @@ _rollback_failed_start() {
 	revert_dns >/dev/null 2>&1
 	stop_singbox_service >/dev/null 2>&1
 	_kill_core >/dev/null 2>&1
-	rm -rf /www/luci-static/yacd 2>/dev/null
 	del_cron >/dev/null 2>&1
 }
 
@@ -440,7 +439,6 @@ stop_singbox_service() {
 
 _log_runtime_error() {
 	local message="$1"
-	echo "$message" > "$REAL_LOG"
 	echo "  $(date "+%Y-%m-%d %H:%M:%S") - $message" >> /usr/share/clashoo/clashoo.txt
 }
 
@@ -485,7 +483,6 @@ log_msg() {
 	else
 		out_msg="$zh_msg"
 	fi
-	echo "$out_msg" > "$REAL_LOG"
 	[ -n "$out_msg" ] && echo "  ${now} - ${out_msg}" >> /usr/share/clashoo/clashoo.txt
 }
 
@@ -719,7 +716,6 @@ CUSLIST="/tmp/dnsmasq.d/custom_list.conf"
 CUSLITT="/tmp/dnsmasq.clashoo"
 CUSLISTV="/var/dnsmasq.d/custom_list.conf" 
 CUSLITTV="/var/dnsmasq.clashoo" 
-REAL_LOG="/usr/share/clashoo/clashoo_real.txt"
 RUNTIME_STATE_FILE="/tmp/clashoo/runtime_state"
 DNS_STATE_DIR="/tmp/clashoo"
 DNS_STATE_SERVER_FILE="${DNS_STATE_DIR}/dnsmasq_server.before"
@@ -975,7 +971,6 @@ if command -v ucode >/dev/null 2>&1 && [ -r /usr/share/clashoo/runtime/compile_m
 		return 0
 	else
 		log_msg "No config found" "找不到配置文件或配置为空"
-		echo "Clashoo" >"$REAL_LOG"
 		return 1
 	fi
 fi
@@ -985,7 +980,6 @@ if [ -f "$CONFIG_YAML_PATH" ] && [ -s "$CONFIG_YAML_PATH" ];then
 	if ! cp "$CONFIG_YAML_PATH" "$CONFIG_YAML" 2>/dev/null || [ ! -s "$CONFIG_YAML" ];then
 		log_msg "Failed to stage config file" "配置写入失败：运行目录缺失或不可写"
 		sleep 5
-		echo "Clashoo" >$REAL_LOG
 		return 1
 	fi
 
@@ -993,14 +987,12 @@ elif [ ! -f "$CONFIG_YAML_PATH" ] && [ ! -f "$CONFIG_YAML" ];then
 
 		log_msg "No config found" "找不到配置文章"
 		sleep 5
-		echo "Clashoo" >$REAL_LOG
 		return 1	
 	
 elif [ ! -s "$CONFIG_YAML_PATH" ] && [ ! -s "$CONFIG_YAML" ];then
 
 		log_msg "Your Config File is Empty" "你的config.yaml有问题还是为了空"
 		sleep 5
-		echo "Clashoo" >$REAL_LOG
 		return 1	
 		
 fi
@@ -1187,7 +1179,6 @@ yml_dns_change(){
 			log_msg "Setting dns forwarder" "设置dns转发器"
 			add_clash_dns_server 5300
 		else
-			echo "Setting dns forwarder" >"$REAL_LOG"
 			add_clash_dns_server "$dns_port"
 		fi
 		uci -q delete dhcp.@dnsmasq[0].resolvfile
@@ -1353,7 +1344,6 @@ _start_validate_core() {
 		bin="$(selected_singbox_binary)"
 		if [ -z "$bin" ] || ! _ensure_singbox_binary; then
 			log_msg "sing-box core not found, please install the local sing-box binary first" "找不到本地 sing-box 内核，请先安装 sing-box 二进制"
-			echo "Clashoo" > "$REAL_LOG"
 			return 1
 		fi
 		return 0
@@ -1361,21 +1351,17 @@ _start_validate_core() {
 
 	if [ "${core:-0}" -eq 1 ] && [ ! -x "$CLASH" ]; then
 		log_msg "Smart core not found, please install the local Smart binary first" "找不到本地 Smart 内核，请先安装 Smart 二进制"
-		echo "Clashoo" > "$REAL_LOG"
 		return 1
 	elif [ "${core:-0}" -eq 2 ] && [ ! -x "$CLASH" ]; then
 		log_msg "mihomo stable core not found, detected binary is unavailable: $CLASH" "找不到可用的 mihomo 稳定版内核: $CLASH"
 		sleep 1
-		echo "Clashoo" > "$REAL_LOG"
 		return 1
 	elif [ "${core:-0}" -eq 3 ] && [ ! -x "$CLASH" ]; then
 		log_msg "mihomo Alpha core not found, detected binary is unavailable: $CLASH" "找不到可用的 mihomo Alpha 内核，请在组件更新中安装: $CLASH"
 		sleep 1
-		echo "Clashoo" > "$REAL_LOG"
 		return 1
 	elif [ "${core:-0}" -ne 1 ] && [ "${core:-0}" -ne 2 ] && [ "${core:-0}" -ne 3 ] && [ ! -x "$CLASH" ]; then
 		log_msg "invalid core setting (${core}), detected binary is unavailable: $CLASH" "内核配置异常 (${core})，且找不到可用内核: $CLASH"
-		echo "Clashoo" > "$REAL_LOG"
 		return 1
 	fi
 	return 0
@@ -1508,7 +1494,6 @@ _start_launch_core() {
 	if ! _mihomo_proxy_dns_valid "$_run_cfg"; then
 		log_msg "Proxy node DNS is required by node DNS policy or respect-rules; set a Proxy Node Domain Resolver in LuCI" "节点域名 DNS 策略或 DNS 遵循规则需要代理节点域名解析，请在 LuCI 中配置"
 		runtime_state_record_health "fail" "preflight:proxy_dns_missing"
-		echo "Clashoo" > "$REAL_LOG"
 		return 1
 	fi
 
@@ -1526,7 +1511,6 @@ _start_launch_core() {
 			log_msg "Config dry-run failed; firewall/DNS untouched. ${_pf_reason}" "配置预检失败，未应用防火墙与 DNS 改动。${_pf_reason}"
 			runtime_state_record_health "fail" "preflight:config_dry_run_failed"
 		fi
-		echo "Clashoo" > "$REAL_LOG"
 		return 1
 	fi
 
@@ -1548,7 +1532,6 @@ _start_launch_core() {
 	runtime_state_set "launched_core_only" "${_core_only:-0}"
 	runtime_state_set "launched_disable_quic_gso" "${disable_quic_gso:-0}"
 	[ "$disable_quic_gso" = "1" ] && log_msg "Disable quic-go GSO support" "已启用：禁用 quic-go GSO 支持"
-	ln -s /usr/share/clashoo/yacd /www/luci-static/yacd 2>/dev/null
 
 	# Core-only: just keep the core process; do not take over firewall/DNS/cron.
 	if [ "${_core_only:-0}" != "1" ]; then
@@ -1564,7 +1547,6 @@ _start_launch_core() {
 	else
 		log_msg "Core-only mode: skipping firewall/DNS takeover" "仅内核模式：跳过防火墙与 DNS 接管"
 	fi
-	echo "Clashoo" > "$REAL_LOG"
 	# procd starts the core process only after start_service() returns, so we
 	# cannot block here waiting for it. Launch a background watcher instead.
 	# If the core never appears within the window, roll back the firewall
@@ -1590,7 +1572,6 @@ _start_launch_core() {
 		_rollback_failed_start
 		runtime_state_record_health "fail" "start:core_not_running"
 		echo "  $(date "+%Y-%m-%d %H:%M:%S") - clashoo core not detected within ${_bg_max}s, rolled back" >> /usr/share/clashoo/clashoo.txt
-		echo "Clashoo" > "$REAL_LOG"
 	) &
 }
 
@@ -1617,7 +1598,6 @@ boot(){
 		runtime_state_set "health_status" "stopped"
 		runtime_state_set "health_detail" "boot_disabled"
 		runtime_state_set "updated_at" "$(date +%s)"
-		echo "Clashoo" > "$REAL_LOG"
 	fi
 	return 0
 }
@@ -1654,7 +1634,6 @@ _start_service_impl(){
 			runtime_state_record_preflight "singbox"
 			if ! _require_runtime_network_stack; then
 				runtime_state_record_health "fail" "preflight:missing_fw4_stack"
-				echo "Clashoo" > "$REAL_LOG"
 				return 1
 			fi
 			if ! _start_validate_core; then
@@ -1667,7 +1646,6 @@ _start_service_impl(){
 					preflight:*) ;;
 					*) runtime_state_record_health "fail" "start:singbox_service_failed" ;;
 				esac
-				echo "Clashoo" > "$REAL_LOG"
 				return 1
 			fi
 			if [ "$core_only" != "1" ]; then
@@ -1698,9 +1676,7 @@ _start_service_impl(){
 				_rollback_failed_start
 				runtime_state_record_health "fail" "start:singbox_not_running"
 				echo "  $(date "+%Y-%m-%d %H:%M:%S") - clashoo sing-box not detected within ${_bg_max}s, rolled back" >> /usr/share/clashoo/clashoo.txt
-				echo "Clashoo" > "$REAL_LOG"
 			) &
-			echo "Clashoo" > "$REAL_LOG"
 			return 0
 		fi
 		if _core_running; then
@@ -1716,7 +1692,6 @@ _start_service_impl(){
 	
 	if ! _require_runtime_network_stack; then
 		runtime_state_record_health "fail" "preflight:missing_fw4_stack"
-		echo "Clashoo" > "$REAL_LOG"
 		exit 0
 	fi
 	
@@ -1732,7 +1707,6 @@ fi
 	_start_prepare_config || {
 		runtime_state_record_health "fail" "preflight:config_prepare_failed"
 		log_msg "Config preparation failed" "配置编译失败，请检查订阅文件格式"
-		echo "Clashoo" > "$REAL_LOG"
 		return 1
 	}
 
@@ -1746,7 +1720,6 @@ else
 	fi
 	runtime_state_record_health "fail" "start:config_yaml_invalid"
 	log_msg "Config file invalid or empty" "配置文件无效或为空"
-	echo "Clashoo" > "$REAL_LOG"
 fi
 
 else
@@ -1758,7 +1731,6 @@ else
 	elif [ "${lang}" = "zh_cn" ]; then
 		echo "  $(date "+%Y-%m-%d %H:%M:%S") - 启用客户端并重新启动客户端" >> /usr/share/clashoo/clashoo.txt
 	fi
-	echo "Clashoo" > "$REAL_LOG"
 fi
 #=========================================================================================================================== 
 }
@@ -1802,8 +1774,6 @@ _stop_service_impl(){
 			stop_singbox_service
 			_kill_core
 
-		rm -rf /www/luci-static/yacd 2>/dev/null
-
   	  	del_cron >/dev/null 2>&1
 
 
@@ -1816,7 +1786,6 @@ _stop_service_impl(){
 		elif [ "${lang}" = "zh_cn" ]; then
 			echo "  $(date "+%Y-%m-%d %H:%M:%S")  - 客户端被禁用 " >> /usr/share/clashoo/clashoo.txt
 		fi
-		echo "Clashoo" > "$REAL_LOG"
 	
 		if _core_running; then
 			_kill_core

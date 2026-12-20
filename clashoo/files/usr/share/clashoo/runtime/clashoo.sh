@@ -1,6 +1,5 @@
 #!/bin/sh
 
-REAL_LOG="/usr/share/clashoo/clashoo_real.txt"
 UPDATE_LOG="/tmp/clash_update.txt"
 LIST_FILE="/usr/share/clashbackup/confit_list.conf"
 SUB_DIR="/usr/share/clashoo/config/sub"
@@ -10,15 +9,6 @@ TMP_PREFIX="/tmp/clash_sub_$$"
 
 subtype="$(uci -q get clashoo.config.subcri 2>/dev/null)"
 config_name_raw="$(uci -q get clashoo.config.config_name 2>/dev/null)"
-lang="$(uci -q get luci.main.lang 2>/dev/null)"
-
-log_text() {
-	if [ "$lang" = "en" ]; then
-		echo "$1" >"$REAL_LOG"
-	else
-		echo "$2" >"$REAL_LOG"
-	fi
-}
 
 log_update() {
 	printf '  %s - %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >>"$UPDATE_LOG"
@@ -192,15 +182,11 @@ get_subscription_urls | sed '/^[[:space:]]*$/d' | awk '!seen[$0]++' >"$URLS_FILE
 url_count="$(wc -l <"$URLS_FILE" 2>/dev/null | tr -d ' ')"
 if [ -z "$url_count" ] || [ "$url_count" -eq 0 ]; then
 	log_update "未找到订阅链接"
-	log_text "No subscription URL found" "未找到订阅链接"
-	sleep 2
-	log_text "Clash for OpenWRT" "Clash for OpenWRT"
 	exit 1
 fi
 
 ensure_system_dns
 log_update "开始下载订阅（共 ${url_count} 条）"
-log_text "Downloading subscription..." "开始下载订阅..."
 
 base_name="$(sanitize_custom_name "$config_name_raw")"
 timestamp="$(date +%Y%m%d)"
@@ -248,15 +234,11 @@ if [ "$success" -gt 0 ]; then
 		uci set clashoo.config.config_type='1'
 		uci commit clashoo
 	fi
-	log_text "Subscription download completed: ${success} success, ${failed} failed" "订阅下载完成：成功 ${success} 个，失败 ${failed} 个"
 	log_update "订阅下载完成：成功 ${success} 个，失败 ${failed} 个"
 	ret=0
 else
-	log_text "All subscription downloads failed" "订阅下载失败"
 	log_update "订阅下载失败：全部链接失败"
 	ret=1
 fi
 
-sleep 2
-log_text "Clash for OpenWRT" "Clash for OpenWRT"
 exit "$ret"

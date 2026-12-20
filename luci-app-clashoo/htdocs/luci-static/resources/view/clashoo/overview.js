@@ -157,12 +157,6 @@ var callOverview = rpc.declare({ object: 'luci.clashoo', method: 'overview', exp
 var callProxiesList = rpc.declare({ object: 'luci.clashoo', method: 'proxies_list', expect: {} });
 var callProxySelect = rpc.declare({ object: 'luci.clashoo', method: 'proxy_select', params: ['group', 'name'], expect: {} });
 var callProxyDelay  = rpc.declare({ object: 'luci.clashoo', method: 'proxy_delay',  params: ['group'], expect: {} });
-function fastResolve(promise, timeoutMs, fallback) {
-  var t = new Promise(function (resolve) {
-    setTimeout(function () { resolve(fallback); }, timeoutMs);
-  });
-  return Promise.race([L.resolveDefault(promise, fallback), t]);
-}
 
 function rpcOverview() {
   var fallback = {
@@ -250,7 +244,6 @@ function clKernelUnlock() {
 return view.extend({
   _busy:      false,
   _op:        null,   /* 'start' | 'stop' | null */
-  _opTimers:  null,   /* array of setTimeout IDs for cleanup */
   _accessRefreshing: false,
   _coreSwitchBusy: false,
   _coreSwitchMsg: '',
@@ -782,11 +775,6 @@ return view.extend({
     return E('div', { 'class': 'cl-core-switch-wrap' }, children);
   },
 
-  _proxyModeLabel: function (mode) {
-    var map = { rule: _("Rule"), global: _("Global"), direct: _("Direct") };
-    return map[mode] || mode || '—';
-  },
-
   _panelLabel: function (name) {
     var map = {
       metacubexd: 'MetaCubeXD',
@@ -879,28 +867,6 @@ return view.extend({
       self._lastRenderSig = null;
       if (!self._busy) self._pollOverview(true);
     }, 6000);
-  },
-
-  /* Schedule message animation: space messages evenly over (totalMs - tailMs) */
-  _startMsgAnim: function (messages, totalMs) {
-    var self = this;
-    var tailMs  = 2500;                            /* last message stays visible for tailMs before poll */
-    var spanMs  = Math.max(totalMs - tailMs, 1000);
-    var stepMs  = messages.length > 1 ? Math.floor(spanMs / (messages.length - 1)) : spanMs;
-    self._opTimers = [];
-    messages.forEach(function (msg, i) {
-      var t = setTimeout(function () {
-        self._showOpMsg(msg);
-      }, i * stepMs);
-      self._opTimers.push(t);
-    });
-  },
-
-  _clearOpTimers: function () {
-    if (this._opTimers) {
-      this._opTimers.forEach(function (t) { clearTimeout(t); });
-      this._opTimers = null;
-    }
   },
 
   _tpModeName: function (mode) {
@@ -1894,11 +1860,6 @@ return view.extend({
       });
   },
 
-  /* Compatibility wrapper for existing call sites */
-  _pollStatus: function () {
-    return this._pollOverview();
-  },
-
   /* Slow poll for connectivity check — every 60s, network probes are expensive */
   _pollAccess: function () {
     return this._pollOverview(true);
@@ -1968,10 +1929,6 @@ return view.extend({
     return sleep(500).then(loop);
   },
 
-  _pollRealtime: function () {
-    return this._pollOverview();
-  },
-
   /* health_detail → 用户看得懂的中文（参考 P2-F 字典；详细状态时只在状态卡上展示） */
   _friendlyHealth: function (detail) {
     var map = {
@@ -1987,22 +1944,6 @@ return view.extend({
       'init':                             _("Initializing…")
     };
     return map[detail] || '';
-  },
-
-  /* health_detail → 启动 / 停止 进度文字 */
-  _opPhase: function (opKey, st) {
-    var hd = (st && st.health_detail) || '';
-    if (opKey === 'stop') {
-      if (st && st.running === false) return _("Stopped") + ' ✓';
-      return _("Stopping…");
-    }
-    if (!st || st.running !== true) return _("Starting core…");
-    if (hd === 'init')                    return _("Checking environment…");
-    if (hd.indexOf('preflight:') === 0)   return _("Checking environment…");
-    if (hd.indexOf('start:') === 0)       return this._friendlyHealth(hd) || _("Starting core…");
-    if (st.health_status === 'pass')      return _("Ready ✓");
-    if (st.health_status === 'fail')      return _("Started (") + (this._friendlyHealth(hd) || _("Health check failed")) + ')';
-    return _("Health check in progress…");
   },
 
   /* toggle switch instantly (optimistic), then poll until the operation takes effect */

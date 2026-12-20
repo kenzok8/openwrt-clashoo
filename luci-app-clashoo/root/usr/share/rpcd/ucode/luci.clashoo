@@ -129,7 +129,6 @@ const TEMPLATE_BIND_FILE = '/usr/share/clashbackup/template_bindings.conf';
 const SINGBOX_DIR = '/usr/share/clashoo/config/singbox';
 const ACCESS_CACHE_FILE = '/tmp/clashoo_check_cache';
 const ACCESS_UPDATING_FLAG = '/tmp/clashoo/access_check_updating';
-const ACCESS_DAEMON_PID_FILE = '/tmp/clashoo/access_check_daemon.pid';
 const ACCESS_CACHE_TTL = 30;
 const ACCESS_UPDATING_TTL = 60;
 const OVERVIEW_STATS_CACHE_FILE = '/tmp/clashoo_overview_stats_cache.json';
@@ -232,9 +231,6 @@ return out;
 
 function dashboard_panel_dir(name) {
 if (name == 'metacubexd') return '/etc/clashoo/dashboard-metacubexd';
-if (name == 'yacd') return '/etc/clashoo/dashboard-yacd';
-if (name == 'zashboard') return '/etc/clashoo/dashboard-zashboard';
-if (name == 'razord') return '/etc/clashoo/dashboard-razord';
 return '/etc/clashoo/dashboard-zashboard';
 }
 
@@ -242,10 +238,8 @@ function activate_dashboard_panel(name) {
 let dir = dashboard_panel_dir(name);
 if (!access(dir + '/index.html', 'r'))
 return false;
-system('rm -rf /etc/clashoo/dashboard /www/luci-static/yacd >/dev/null 2>&1');
+system('rm -rf /etc/clashoo/dashboard >/dev/null 2>&1');
 system('ln -s ' + shell_quote(dir) + ' /etc/clashoo/dashboard >/dev/null 2>&1 || cp -a ' + shell_quote(dir) + ' /etc/clashoo/dashboard >/dev/null 2>&1');
-if (name == 'yacd')
-system('ln -s ' + shell_quote(dir) + ' /www/luci-static/yacd >/dev/null 2>&1');
 return true;
 }
 
@@ -270,13 +264,6 @@ if (dcore == '3' || legacy == '3')
 return 'alpha';
 
 return 'stable';
-}
-
-function get_core_label(family, channel) {
-family = family || get_core_type();
-channel = channel || get_core_channel(family);
-let name = family == 'singbox' ? 'sing-box' : 'mihomo';
-return name + ' ' + (channel == 'smart' ? 'smart' : channel == 'alpha' ? 'alpha' : 'stable');
 }
 
 function get_mihomo_service_name() {
@@ -587,42 +574,6 @@ if (system('mv -f ' + shell_quote(tmp) + ' ' + shell_quote(SINGBOX_RUNTIME_CONFI
 return { success: true };
 }
 
-function detect_firewall_backend() {
-if (system('command -v fw4 >/dev/null 2>&1') == 0) return 'fw4';
-if (system('command -v firewall >/dev/null 2>&1') == 0) return 'fw3';
-return '';
-}
-
-function detect_missing_fw4_tools() {
-let missing = [];
-if (system('command -v fw4 >/dev/null 2>&1') != 0) push(missing, 'fw4');
-if (system('command -v nft >/dev/null 2>&1') != 0) push(missing, 'nft');
-if (system('command -v ip >/dev/null 2>&1') != 0) push(missing, 'ip');
-return missing;
-}
-
-function get_profiles() {
-let profiles = [];
-let dirs = ['/etc/clashoo/profiles'];
-
-function has_profile_name(arr, name) {
-for (let i = 0; i < length(arr); i++)
-if (arr[i] == name) return true;
-return false;
-}
-
-for (let dir in dirs) {
-if (!access(dir, 'r')) continue;
-for (let f in (glob(dir + '/*.yaml') || [])) {
-let name = replace(f, dir + '/', '');
-if (name && name != 'config.yaml' && !has_profile_name(profiles, name))
-push(profiles, name);
-}
-if (length(profiles) > 0) break;
-}
-return profiles;
-}
-
 function format_log_dates(text) {
 return replace(text || '', /\d{4}-(\d{2}-\d{2}) /g, '$1 ');
 }
@@ -738,50 +689,6 @@ if (length(out) > max_lines + 1) shift(out);
 	return join('\n', out);
 }
 
-function list_config_files() {
-let configs = [];
-let subs = read_subscriptions();
-
-function has_name(arr, n) {
-for (let i = 0; i < length(arr); i++)
-if (arr[i] == n) return true;
-return false;
-}
-
-function sub_has_name(n) {
-for (let i = 0; i < length(subs); i++) {
-if (subs[i].name == n) return true;
-}
-return false;
-}
-
-for (let dir in CONFIG_DIRS) {
-for (let f in (glob(dir.path + '/*.yaml') || [])) {
-let name = replace(f, dir.path + '/', '');
-if (dir.type == '1') {
-if (!sub_has_name(name))
-continue;
-}
-if (!has_name(configs, name)) push(configs, name);
-}
-
-for (let f in (glob(dir.path + '/*.yml') || [])) {
-let name = replace(f, dir.path + '/', '');
-if (dir.type == '1') {
-if (!sub_has_name(name))
-continue;
-}
-if (!has_name(configs, name)) push(configs, name);
-}
-}
-
-let cur = get_current_config();
-if (cur && !has_name(configs, cur))
-push(configs, cur);
-
-return configs;
-}
-
 function first_available_config(exclude_path) {
 for (let dir in CONFIG_DIRS) {
 for (let f in (glob(dir.path + '/*.yaml') || [])) {
@@ -885,20 +792,6 @@ if (mtime > 0 && now > 0 && (mtime + ACCESS_UPDATING_TTL) < now) {
 unlink(ACCESS_UPDATING_FLAG);
 return false;
 }
-return true;
-}
-
-function access_check_daemon_running() {
-if (!access(ACCESS_DAEMON_PID_FILE, 'r')) return false;
-let pid = trim(readfile(ACCESS_DAEMON_PID_FILE) || '');
-if (!pid) return false;
-if (!access('/proc/' + pid, 'r')) return false;
-let cmd = readfile('/proc/' + pid + '/cmdline') || '';
-return index(cmd, 'access_check_daemon.sh') >= 0;
-}
-
-// On-demand access check: never spawn a 24x7 background polling daemon when no UI is open.
-function ensure_access_check_daemon() {
 return true;
 }
 
@@ -1340,14 +1233,6 @@ rmdir(stage_dir);
 return !!ok;
 }
 
-function file_name_from_url(url) {
-url = trim(url || '');
-if (!url) return '';
-url = replace(url, /[?#].*$/, '');
-let name = replace(url, /^.*\//, '');
-return ensure_yaml_name(name);
-}
-
 function template_output_name(sub_name, tpl_name) {
 let s = replace((sub_name || ''), /\.(yaml|yml)$/, '');
 let t = replace((tpl_name || ''), /\.(yaml|yml)$/, '');
@@ -1694,7 +1579,6 @@ function get_access_payload() {
 let proxy_port = uci_get('clashoo', 'config', 'mixed_port') || uci_get('clashoo', 'config', 'http_port') || '7890';
 let tcp_mode = uci_get('clashoo', 'config', 'tcp_mode') || 'redirect';
 let udp_mode = uci_get('clashoo', 'config', 'udp_mode') || tcp_mode;
-ensure_access_check_daemon();
 let now = now_epoch_sec();
 let cache = read_access_check_cache();
 let stale = access_cache_is_stale(cache, now);
@@ -2207,12 +2091,6 @@ return { downloading: downloading, state: state, panel: panel, msg: msg };
 }
 },
 
-list_configs: {
-call: function() {
-return build_configs_payload();
-}
-},
-
 set_config: {
 args: { name: 'name' },
 call: function(req) {
@@ -2260,43 +2138,6 @@ return { success: true, family: 'mihomo', current: name };
 get_cpu_arch: {
 call: function() {
 return { arch: get_cpu_arch() };
-}
-},
-
-download_core: {
-call: function(req) {
-if (access('/var/run/core_update', 'r'))
-return { success: true, started: false, running: true };
-let dc = req.args?.dcore || '';
-let arch = req.args?.arch || '';
-if (dc && dc != '0' && match(dc, /^[1-5]$/)) {
-	let c = cursor(); c.load('clashoo');
-	c.set('clashoo', 'config', 'dcore', dc);
-	if (arch) c.set('clashoo', 'config', 'download_core', arch);
-	c.commit('clashoo');
-	system('uci commit clashoo >/dev/null 2>&1');
-}
-system("printf '%s - 内核下载任务已触发\\n' \"\$(date '+%Y-%m-%d %H:%M:%S')\" >>/tmp/clash_update.txt");
-system("nohup sh -c 'touch /var/run/core_update; sh /usr/share/clashoo/update/core_download.sh; rc=$?; rm -f /var/run/core_update; exit $rc' >/dev/null 2>&1 </dev/null &");
-return { success: true, started: true };
-}
-},
-
-update_geoip: {
-call: function() {
-return { success: system('sh /usr/share/clashoo/rpc/rpc_async.sh update_geoip >/dev/null 2>&1') == 0 };
-}
-},
-
-get_geoip_version: {
-call: function() {
-let f = '/etc/clashoo/Country.mmdb';
-let s = stat(f);
-if (!s) return { version: '' };
-let p = popen('date -d @' + s.mtime + ' "+%Y-%m-%d %H:%M:%S" 2>/dev/null || date -r ' + shell_quote(f) + ' "+%Y-%m-%d %H:%M:%S" 2>/dev/null');
-let ts = '';
-if (p) { ts = trim(p.read('all')); p.close(); }
-return { version: ts || ('' + s.mtime) };
 }
 },
 
@@ -2396,31 +2237,9 @@ return { ok: true, latest: component_latest_versions() };
 }
 },
 
-component_update_log: {
-call: function() {
-return {
-running: !!access(COMPONENT_UPDATE_RUN_FILE, 'r'),
-content: component_log_tail(120),
-last_log: component_last_log()
-};
-}
-},
-
-list_profiles: {
-call: function() {
-return { profiles: get_profiles() };
-}
-},
-
 read_log: {
 call: function() {
 return { content: get_log_content() };
-}
-},
-
-read_real_log: {
-call: function() {
-return { content: trim(readfile('/usr/share/clashoo/clashoo_real.txt') || '') };
 }
 },
 
@@ -2432,36 +2251,6 @@ if (!access(path, 'r')) continue;
 if (writefile(path, '') !== null) cleared = true;
 }
 return { success: cleared };
-}
-},
-
-read_update_log: {
-call: function() {
-let p = popen("tail -300 /tmp/clash_update.txt 2>/dev/null");
-let content = '';
-if (p) { content = p.read('all'); p.close(); }
-return { content };
-}
-},
-
-clear_update_log: {
-call: function() {
-return { success: writefile('/tmp/clash_update.txt', '') !== null };
-}
-},
-
-read_geoip_log: {
-call: function() {
-let p = popen("tail -300 /tmp/geoip_update.txt 2>/dev/null");
-let content = '';
-if (p) { content = p.read('all'); p.close(); }
-return { content };
-}
-},
-
-clear_geoip_log: {
-call: function() {
-return { success: writefile('/tmp/geoip_update.txt', '') !== null };
 }
 },
 
@@ -2515,92 +2304,12 @@ return { success: true };
 }
 },
 
-access_check: {
-call: function() {
-return get_access_payload();
-}
-},
-
 access_check_refresh: {
 call: function() {
-ensure_access_check_daemon();
 let updating = access_check_is_updating(now_epoch_sec());
 if (!updating)
 trigger_access_cache_refresh();
 return { success: true, started: !updating };
-}
-},
-
-overview_stats: {
-call: function() {
-try {
-	let running = is_running();
-	if (!running)
-		return { ok: false, running: false };
-
-		/* Fast path: /connections already contains totals + memory on current kernels */
-		let conns0 = clash_api_json('/connections', 2);
-		if (api_unauthorized_payload(conns0)) conns0 = null;
-
-		let conns = conns0 || {};
-		let up_total = int(conns.uploadTotal || conns.upload_total || 0);
-		let down_total = int(conns.downloadTotal || conns.download_total || 0);
-		let up = int(conns.up || conns.upload || conns.upSpeed || conns.uploadSpeed || 0);
-		let down = int(conns.down || conns.download || conns.downSpeed || conns.downloadSpeed || 0);
-		let mem_inuse = int(conns.memory || conns.memory_inuse || conns.inuse || 0);
-
-	let conn_count = 0;
-	if (conns && conns.connections) {
-		let n = int(conns.connections || 0);
-		if (n > 0)
-			conn_count = n;
-		else
-			for (let _ in conns.connections)
-				conn_count++;
-	}
-	if (conn_count <= 0)
-		conn_count = int(conns.connection || conns.connections_count || 0);
-
-	/* Fallback: derive instantaneous rates from total deltas */
-	if ((up <= 0 && down <= 0) && (up_total > 0 || down_total > 0)) {
-		let now = now_epoch_sec();
-		let prev = read_overview_stats_cache();
-		let prev_ts = int(prev.ts || 0);
-		let dt = now - prev_ts;
-		if (dt > 0 && dt < 120) {
-			let prev_up_total = int(prev.up_total || 0);
-			let prev_down_total = int(prev.down_total || 0);
-			if (up_total >= prev_up_total)
-				up = int((up_total - prev_up_total) / dt);
-			if (down_total >= prev_down_total)
-				down = int((down_total - prev_down_total) / dt);
-		}
-		write_overview_stats_cache({
-			ts: now,
-			up_total: up_total,
-			down_total: down_total
-		});
-	}
-
-		let ok = !!(conns0 || up_total > 0 || down_total > 0 || conn_count > 0 || mem_inuse > 0);
-	return {
-		ok,
-		running: true,
-		up,
-		down,
-		up_total,
-		down_total,
-		connections: conn_count,
-		memory_inuse: mem_inuse
-	};
-} catch (e) {
-	return {
-		ok: false,
-		running: is_running(),
-		error: 'overview_stats_failed',
-		message: '' + e
-	};
-}
 }
 },
 
@@ -2716,21 +2425,6 @@ let api = get_clash_api_auth();
 		message: '' + e
 	};
 }
-}
-},
-
-capabilities: {
-call: function() {
-return {
-backend:           detect_firewall_backend(),
-missing_fw4_tools: detect_missing_fw4_tools(),
-has_singbox:       !!find_binary_for_family('singbox'),
-has_mihomo:        !!access('/usr/bin/mihomo', 'x'),
-has_mihomo_stable: has_mihomo_stable(),
-has_smart:         !!find_smart_binary(),
-has_clash_meta:    !!access('/usr/bin/clash-meta', 'x'),
-has_builtin_core:  !!access('/etc/clashoo/clash', 'x')
-};
 }
 },
 
@@ -3088,13 +2782,6 @@ push(lines, l);
 writefile(LIST_FILE, join('\n', lines));
 }
 return { success: true };
-}
-},
-
-update_china_ip: {
-call: function() {
-/* Surface CN whitelist update progress in update log panel. */
-	return { success: system('sh /usr/share/clashoo/rpc/rpc_async.sh update_china_ip >/dev/null 2>&1') == 0 };
 }
 },
 
@@ -3474,147 +3161,6 @@ system('service ' + get_service_name() + ' restart >/dev/null 2>&1');
 return { success: true, output_name, output_path: out_path, message: '模板已应用: ' + output_name };
 }
 },
-apply_rewrite: {
-args: {
-base_type: 'base_type',
-base_name: 'base_name',
-rewrite_type: 'rewrite_type',
-rewrite_name: 'rewrite_name',
-output_name: 'output_name',
-set_active: 'set_active'
-},
-call: function(req) {
-let base_type = req.args?.base_type || '';
-let base_name = safe_name(req.args?.base_name || '');
-let rewrite_type = req.args?.rewrite_type || '';
-let rewrite_name = safe_name(req.args?.rewrite_name || '');
-let output_name = ensure_yaml_name(req.args?.output_name || '');
-let set_active = (req.args?.set_active || '') == '1';
-
-let base_dir = config_dir_by_type(base_type);
-let rewrite_dir = config_dir_by_type(rewrite_type);
-
-if (!base_dir || !base_name)
-return { success: false, error: 'invalid_base', message: '主配置无效' };
-if (!rewrite_dir || !rewrite_name)
-return { success: false, error: 'invalid_rewrite', message: '复写配置无效' };
-
-let base_path = base_dir + '/' + base_name;
-let rewrite_path = rewrite_dir + '/' + rewrite_name;
-
-if (!access(base_path, 'r'))
-return { success: false, error: 'base_not_found', message: '主配置文件不存在' };
-if (!access(rewrite_path, 'r'))
-return { success: false, error: 'rewrite_not_found', message: '复写配置文件不存在' };
-
-if (!output_name) {
-let stem = replace(base_name, /\.(yaml|yml)$/, '');
-output_name = stem + '_rewrite.yaml';
-}
-
-let out_dir = '/usr/share/clashoo/config/custom';
-let out_path = out_dir + '/' + output_name;
-let tmp_path = '/tmp/clash_rewrite_merged.yaml';
-
-system('mkdir -p ' + shell_quote(out_dir));
-
-/* Template mode: when rewrite file comes from custom dir, always prefer template merge workflow. */
-if (rewrite_type == '3' || rewrite_type == 'custom' || rewrite_dir == '/usr/share/clashoo/config/custom') {
-let tcmd = 'sh /usr/share/clashoo/update/template_merge.sh '
-  + shell_quote(base_path) + ' '
-  + shell_quote(rewrite_path) + ' '
-  + shell_quote(out_path)
-  + ' >/dev/null 2>&1';
-if (system(tcmd) != 0)
-return { success: false, error: 'merge_failed', message: '模板复写失败，请检查模板内容与订阅格式' };
-}
-else {
-if (system('command -v yq >/dev/null 2>&1') != 0)
-return { success: false, error: 'missing_yq', message: '缺少 yq，无法执行复写' };
-
-let cmd = "yq eval-all '(select(fileIndex == 0) | explode(.)) * (select(fileIndex == 1) | explode(.))' "
-+ shell_quote(base_path) + ' ' + shell_quote(rewrite_path)
-+ ' > ' + shell_quote(tmp_path);
-
-if (system(cmd) != 0 || !access(tmp_path, 'r'))
-return { success: false, error: 'merge_failed', message: '复写合并失败，请检查 YAML 格式' };
-
-if (system('yq e \'.\' ' + shell_quote(tmp_path) + ' >/dev/null 2>&1') != 0) {
-system('rm -f ' + shell_quote(tmp_path));
-return { success: false, error: 'invalid_yaml', message: '复写结果 YAML 无效，请检查锚点/别名配置' };
-}
-
-let binary = find_binary();
-if (binary && system(shell_quote(binary) + ' -t -f ' + shell_quote(tmp_path) + ' >/dev/null 2>&1') != 0) {
-system('rm -f ' + shell_quote(tmp_path));
-return { success: false, error: 'invalid_runtime_yaml', message: '复写结果与内核不兼容，请检查复写内容' };
-}
-
-if (system('mv -f ' + shell_quote(tmp_path) + ' ' + shell_quote(out_path)) != 0)
-return { success: false, error: 'write_failed', message: '写入复写文件失败' };
-}
-
-if (set_active) {
-let c = cursor();
-c.load('clashoo');
-c.set('clashoo', 'config', 'use_config', out_path);
-c.set('clashoo', 'config', 'config_type', '3');
-c.commit('clashoo');
-if (is_running())
-system('service ' + get_service_name() + ' restart >/dev/null 2>&1');
-}
-
-return {
-success: true,
-output_name,
-output_path: out_path,
-message: '复写成功: ' + output_name
-};
-}
-},
-
-fetch_rewrite_url: {
-args: { url: 'url', name: 'name' },
-call: function(req) {
-let url = trim(req.args?.url || '');
-let name = ensure_yaml_name(req.args?.name || '');
-
-if (!url || !match(url, /^https?:\/\//))
-return { success: false, error: 'invalid_url', message: '无效的 URL' };
-
-if (!name)
-name = file_name_from_url(url);
-if (!name)
-name = 'rewrite-remote.yaml';
-
-let out_dir = '/usr/share/clashoo/config/custom';
-let out_path = out_dir + '/' + name;
-let tmp_path = '/tmp/rewrite_remote.yaml';
-
-system('mkdir -p ' + shell_quote(out_dir));
-
-let dl_cmd = '(curl -fL --connect-timeout 15 --max-time 90 ' + shell_quote(url) + ' -o ' + shell_quote(tmp_path)
-  + ' || wget --timeout=90 -O ' + shell_quote(tmp_path) + ' ' + shell_quote(url) + ') >/dev/null 2>&1';
-
-if (system(dl_cmd) != 0 || !access(tmp_path, 'r'))
-return { success: false, error: 'download_failed', message: '远程复写文件下载失败' };
-
-if (system('yq e \'.\' ' + shell_quote(tmp_path) + ' >/dev/null 2>&1') != 0) {
-system('rm -f ' + shell_quote(tmp_path));
-return { success: false, error: 'invalid_yaml', message: '远程复写文件 YAML 格式无效' };
-}
-
-if (system('mv -f ' + shell_quote(tmp_path) + ' ' + shell_quote(out_path)) != 0)
-return { success: false, error: 'write_failed', message: '保存远程复写文件失败' };
-
-return {
-success: true,
-name,
-path: out_path,
-message: '远程复写文件已保存: ' + name
-};
-}
-},
 
 read_other_config: {
 args: { name: 'name', type: 'type' },
@@ -3630,24 +3176,6 @@ if (!access(path, 'r')) return { error: 'not found' };
 let s = stat(path);
 if (s && s.size > 524288) return { error: 'too large' };
 return { content: readfile(path) || '', name };
-}
-},
-
-upload_config: {
-args: { name: 'name', content: 'content', type: 'type' },
-call: function(req) {
-let name    = safe_name(ensure_yaml_name(req.args?.name    || ''));
-let content = req.args?.content || '';
-let type    = req.args?.type    || '2';
-if (!name)    return { success: false, error: 'invalid_name',    message: '文件名无效' };
-if (!content) return { success: false, error: 'empty_content',   message: '文件内容为空' };
-let dir = config_dir_by_type(type);
-if (!dir) dir = '/usr/share/clashoo/config/upload';
-system('mkdir -p ' + shell_quote(dir));
-let path = dir + '/' + name;
-if (writefile(path, content) === null)
-return { success: false, error: 'write_failed', message: '写入文件失败' };
-return { success: true, name, path };
 }
 },
 
@@ -3896,40 +3424,6 @@ fp.close();
 if (!content) return { error: 'read_failed' };
 return { content_b64: b64enc(content), name, index: idx, total,
          size: s.size, mtime: '' + s.mtime };
-}
-},
-
-save_singbox_profile: {
-args: { name: 'name', content: 'content' },
-call: function(req) {
-let name    = req.args?.name    || '';
-let content = req.args?.content || '';
-if (!name || index(name, '/') >= 0 || index(name, '..') >= 0)
-  return { success: false, error: 'invalid name' };
-if (!content) return { success: false, error: 'empty content' };
-if (length(content) > SINGBOX_PROFILE_MAX_SIZE)
-  return { success: false, error: 'too_large' };
-if (!match(name, /\.json$/)) name = name + '.json';
-system('mkdir -p ' + shell_quote(SINGBOX_DIR) + ' >/dev/null 2>&1');
-let tmp_dir = mkdtemp('/tmp/clashoo_sb_save.XXXXXX');
-if (!tmp_dir) return { success: false, error: 'write_failed' };
-let tmp = tmp_dir + '/profile.json';
-if (writefile(tmp, content) === null) {
-  cleanup_singbox_upload(tmp_dir);
-  return { success: false, error: 'write_failed', message: '写入文件失败' };
-}
-let binary = find_binary();
-if (binary && match(binary, /sing-box/)) {
-  if (system(shell_quote(binary) + ' check -c ' + shell_quote(tmp) + ' >/dev/null 2>&1') != 0) {
-    cleanup_singbox_upload(tmp_dir);
-    return { success: false, error: 'invalid_config', message: 'sing-box 配置验证失败，请检查 JSON 格式' };
-  }
-}
-let saved = commit_singbox_profile(tmp, name);
-cleanup_singbox_upload(tmp_dir);
-if (!saved)
-  return { success: false, error: 'write_failed', message: '写入文件失败' };
-return { success: true, name };
 }
 },
 
@@ -4481,68 +3975,6 @@ return { success: true, name: final_name, path, message: msg };
 
 /* 备份导出：把 UCI 配置 + 各类配置文件打包成一个 JSON 对象返回。
    仅含纯文本，前端存成 clashoo-backup-*.json。内核/GeoIP 体积大且可重下，不备。 */
-backup_export: {
-call: function() {
-try {
-let BACKUP_DIR_MAP = {
-	'config/sub':     '/usr/share/clashoo/config/sub',
-	'config/upload':  '/usr/share/clashoo/config/upload',
-	'config/custom':  '/usr/share/clashoo/config/custom',
-	'config/singbox': SINGBOX_DIR,
-	'templates':      TEMPLATE_USER_DIR
-};
-let BACKUP_FIXED_MAP = {
-	'uci':                         '/etc/config/clashoo',
-	'meta/confit_list.conf':       LIST_FILE,
-	'meta/template_bindings.conf': TEMPLATE_BIND_FILE
-};
-let MAX_TOTAL = 480 * 1024;
-let files = {};
-let total = 0;
-let add_file = function(rel, path) {
-	if (!access(path, 'r')) return true;
-	let s = stat(path);
-	if (s && s.type != 'file') return true;
-	let content = readfile(path);
-	if (content === null) return true;
-	total += length(content);
-	if (total > MAX_TOTAL) return false;
-	files[rel] = content;
-	return true;
-};
-
-for (let rel in BACKUP_FIXED_MAP)
-	if (!add_file(rel, BACKUP_FIXED_MAP[rel]))
-		return { success: false, message: '备份内容过大（超过 480KB）' };
-
-for (let prefix in BACKUP_DIR_MAP) {
-	let d = BACKUP_DIR_MAP[prefix];
-	for (let f in (glob(d + '/*') || [])) {
-		let base = substr(f, length(d) + 1);
-		if (!add_file(prefix + '/' + base, f))
-			return { success: false, message: '备份内容过大（超过 480KB）' };
-	}
-}
-
-let host = '';
-let hp = popen('uname -n 2>/dev/null');
-if (hp) { host = trim(hp.read('all')); hp.close(); }
-
-return {
-	success: true,
-	manifest: {
-		marker:      'clashoo-backup-v1',
-		created_at:  now_epoch_sec(),
-		host:        host,
-		app_version: read_first_line('/usr/share/clashoo/luci_version')
-	},
-	files: files
-};
-} catch (e) {
-return { success: false, message: '导出失败: ' + e };
-}
-}
-},
 
 /* 大文件备份走 cgi-download：每次导出使用独立的随机路径。 */
 backup_export_prepare: {
@@ -4687,12 +4119,6 @@ call: function(req) {
 
 /* 备份导入：用备份快照覆盖当前配置。先全量校验路径白名单（拒绝目录遍历），
    通过后才清空目标目录并重写，最后异步重启服务。 */
-backup_import: {
-args: { data: 'data' },
-call: function(req) {
-	return restore_backup_json(req.args?.data || '');
-}
-},
 
 /* 上传内容落到后端生成的随机临时路径，前端不能指定其他位置。 */
 backup_import_file: {

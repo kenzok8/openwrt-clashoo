@@ -1423,17 +1423,6 @@ return view.extend({
     });
   },
 
-  _switchTab: function (id) {
-    var tabEls = this._tabEls || {};
-    var panelEls = this._panelEls || {};
-    Object.keys(tabEls).forEach(function (k) {
-      tabEls[k].className = 'cl-tab' + (k === id ? ' active' : '');
-      panelEls[k].className = 'cl-panel' + (k === id ? ' active' : '');
-    });
-    this._tab = id;
-    rememberTab('clashoo.system.tab', id);
-  },
-
   handleSaveApply: null,
   handleSave:      null,
   handleReset:     null

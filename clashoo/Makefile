@@ -83,8 +83,6 @@ define Package/clashoo/install
 	$(INSTALL_BIN) $(CURDIR)/files/usr/share/clashoo/detect_core_arch.sh $(1)/usr/share/clashoo/detect_core_arch.sh
 	$(INSTALL_BIN) $(CURDIR)/files/usr/share/clashoo/diagnose_bypass.sh $(1)/usr/share/clashoo/diagnose_bypass.sh
 
-	$(RM) $(1)/usr/share/clashoo/dashboard
-	$(RM) $(1)/usr/share/clashoo/yacd
 	$(RM) $(1)/usr/share/clashoo/update.log
 	$(RM) $(1)/usr/share/clashoo/geoip.log
 	$(RM) $(1)/usr/share/clashoo/core_down_complete
@@ -131,7 +129,8 @@ if [ -z "$${IPKG_INSTROOT}" ]; then
 	rm -f /usr/share/clashoo/check_luci_version.sh /usr/share/clashoo/check_clash_meta_version.sh /usr/share/clashoo/check_mihomo_core_version.sh
 	rm -f /usr/share/clashoo/cuslist.sh /usr/share/clashoo/groups.sh /usr/share/clashoo/load_groups.sh /usr/share/clashoo/panel_diag.sh
 	rm -f /usr/share/clashoo/rmlist.sh /usr/share/clashoo/uplist.sh /usr/share/clashoo/rpc_restart_async.sh /usr/share/clashoo/rpc_update_china_ip_async.sh
-	rm -rf /usr/share/clashoo/create
+	rm -f /usr/share/clashoo/clashoo_real.txt
+	rm -rf /usr/share/clashoo/create /www/luci-static/yacd
 	# 旧方案把 stable 内核放在 /usr/bin/mihomo-stable，现方案改用
 	# /usr/libexec/clashoo/mihomo-stable（随包）+ /usr/share/clashoo/bin/（自定义下载）。
 	# preinst 已把它抄到 /usr/share/clashoo/bin/mihomo-stable，确认内容相同后才删

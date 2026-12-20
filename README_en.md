@@ -101,7 +101,7 @@
 - Backup & restore: one-click config export / import, plus factory reset, so experimenting is safe
 - One-click download/update of the core, dashboard, and GeoIP / GeoSite data
 - Mirror fallback chain (custom → gh-proxy.com → ghfast.top → direct GitHub)
-- Four dashboards to choose from: MetaCubeXD / YACD / Zashboard / Razord
+- Two dashboards to choose from: Zashboard / MetaCubeXD
 
 ---
 

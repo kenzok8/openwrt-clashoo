@@ -64,7 +64,6 @@ init.d/clashoo  ──►  runtime/*、net/*、update/*、lib/* 脚本
 | `/usr/share/clashoo/lib/` | sing-box 转换链：`yaml2singbox.uc`、`normalize_singbox_config.uc`、`migrate_singbox.uc`、`templates/default.json` |
 | `/usr/share/clashoo/update/` | 更新脚本：内核/面板/GeoIP/订阅/组件/LightGBM |
 | `/usr/share/clashoo/clashoo.txt` | 插件日志（用户在「日志」页看到的主日志） |
-| `/usr/share/clashoo/clashoo_real.txt` | 单行状态（界面状态行的来源） |
 | `/var/log/clashoo/core.log` | 内核进程 stdout（mihomo/sing-box 原生日志、预检报错） |
 | `/tmp/clashoo/runtime_state` | 运行时状态机：健康状态、生效模式、降级标记 |
 
@@ -244,10 +243,9 @@ OpenClash / nikki / passwall 可能和 Clashoo 共用同名二进制（mihomo、
 | 日志 | 路径 | 看什么 |
 |------|------|--------|
 | 插件日志 | `/usr/share/clashoo/clashoo.txt` | Clashoo 自己的中/英文步骤与错误（`log_msg` 写入） |
-| 状态行 | `/usr/share/clashoo/clashoo_real.txt` | 单行当前状态 |
 | 内核日志 | `/var/log/clashoo/core.log` | mihomo/sing-box 原生输出、预检真实报错 |
 
-`net/log_format.awk` 负责美化：把 mihomo `time="...T..Z" level=.. msg=".."` 转成 `MM-DD HH:MM:SS [级别] 消息`，并把 UTC 时间 **+8 转北京时间**；`log_msg` 行也归一成同格式。
+`net/log_format.awk` 负责美化：把 mihomo `time="...T..Z" level=.. msg=".."` 转成 `MM-DD HH:MM:SS [级别] 消息`，并把 UTC 时间换算成路由器时区；`log_msg` 行也归一成同格式。
 
 **常见报错 → 含义**：
 - `配置预检失败，未应用防火墙与 DNS 改动` → 配置本身有错，去 core.log 看 `level=error/fatal` 那行（`_preflight_reason` 已提取到状态里）。
