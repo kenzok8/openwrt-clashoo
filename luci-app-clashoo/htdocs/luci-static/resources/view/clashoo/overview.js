@@ -1813,7 +1813,8 @@ return view.extend({
       return encodeURIComponent(kv[0]) + '=' + encodeURIComponent(kv[1] || '');
     }).join('&');
 
-    return 'http://' + host + ':' + dashPort + '/ui/?' + params + '#/proxies';
+    /* 新版面板只在 #/setup 里读连接参数，放在 # 前面不会自动登录；前面那份留给旧版面板 */
+    return 'http://' + host + ':' + dashPort + '/ui/?' + params + '#/setup?' + params;
   },
 
   _pollOverview: function (force) {
