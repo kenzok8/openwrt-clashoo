@@ -328,7 +328,8 @@ v = i(a('mixed_port'));  if (v != null) doc['mixed-port'] = v;
 v = i(a('tproxy_port')); if (v != null) doc['tproxy-port'] = v;
 
 v = s(a('bind_addr'), '');
-if (length(v) && v != '*') doc['bind-address'] = v;
+// 订阅可能自带 127.0.0.1，会让局域网设备连不上，必须覆盖
+doc['bind-address'] = length(v) ? v : '*';
 
 v = s(a('p_mode'), 'rule');
 if (v == 'script') v = 'rule';
