@@ -5,20 +5,16 @@ set -eu
 FEED_BASE_URL="https://down.dllkids.xyz/openwrt-feed/clashoo"
 KEY_BASE_URL="https://down.dllkids.xyz/openwrt-feed/keys"
 GITHUB_API_URL="https://api.github.com/repos/kenzok8/openwrt-clashoo/releases/latest"
-GITHUB_PROXY_PREFIX="${GITHUB_PROXY_PREFIX:-https://ghfast.top/}"
+GITHUB_PROXY_PREFIX="${GITHUB_PROXY_PREFIX-https://gh-proxy.com/}"
 TMP_DIR="/tmp/clashoo-install"
 
-# ---- 信任根 ---------------------------------------------------------------
-# 这两把公钥的 SHA-256 是本脚本唯一内置的信任锚点，跑之前先比对再用。
-# 同一组指纹也写在 README 的安装章节里，供人工核对下载到的公钥。
-# 换钥匙时必须同步更新这里（可以留一段有期限的新旧指纹过渡期）。
+# Trust anchors, also listed in README; update both when rotating keys.
 APK_KEY_NAME="dllkids-feed.pub.pem"
 APK_KEY_SHA256="ea9dd08b41e6b0fc7ffda166a89b2b4904ad5607bf77d82c9f7f2a54e63a8948"
 OPKG_KEY_NAME="dllkids-feed.pub"
 OPKG_KEY_SHA256="216565b4d2c50f90da39ee1b19f1c6d2de0392c0043ca9bea311ac831a44779e"
 
-# GitHub Release 回退必须显式开启：它只能证明文件与 GitHub 上记录的摘要一致，
-# 不是包签名验证，也不防发布账户失陷。
+# Opt-in: checks only the digest shown on GitHub, not a package signature.
 ALLOW_GITHUB_FALLBACK="${CLASHOO_ALLOW_GITHUB_FALLBACK:-0}"
 
 die() {
@@ -82,13 +78,13 @@ download_url() {
   esac
 }
 
-# 先走镜像、失败再直连 GitHub：加速站经常抖，单次尝试会让用户以为脚本坏了。
+# Mirrors can die at any time, so fall back to GitHub directly
 download_github_url() {
   _gh_url="$1"
   _gh_out="$2"
   download_file "$(download_url "$_gh_url")" "$_gh_out" && return 0
   if [ -n "$GITHUB_PROXY_PREFIX" ]; then
-    echo "镜像下载失败，改用直连 GitHub 重试" >&2
+    echo "加速站下载失败，改用直连 GitHub 重试" >&2
     download_file "$_gh_url" "$_gh_out"
     return $?
   fi
@@ -113,8 +109,7 @@ detect_arch() {
     opkg print-architecture | awk '/^arch / {print $2}' | tail -n 1
     return
   fi
-  # apk --print-arch 只回 CPU family（如 aarch64），丢掉 subtarget 后缀；
-  # feed/release 产物用完整 target arch（aarch64_cortex-a53），优先读 DISTRIB_ARCH
+  # apk --print-arch drops the subtarget (aarch64_cortex-a53 -> aarch64), so prefer DISTRIB_ARCH
   distrib_arch="$(sed -n "s/^DISTRIB_ARCH=['\"]\([^'\"]*\)['\"].*/\1/p" /etc/openwrt_release 2>/dev/null | head -n 1)"
   if [ -n "$distrib_arch" ]; then
     printf '%s\n' "$distrib_arch"
@@ -169,15 +164,11 @@ build_sdk_candidates() {
   printf '%s\n' "$candidates"
 }
 
-# Feed 结构：<base>/<sdk>/<arch>/<files> —— 与 dllkids setup 脚本对齐
 feed_base_for() {
   printf '%s/%s/%s' "$FEED_BASE_URL" "$1" "$2"
 }
 
-# ---- 公钥引导 -------------------------------------------------------------
-
-# 公钥引导：0 = 可用；1 = 网络取不到（由主流程决定是否显式回退）；
-# 指纹不匹配、缺少校验工具时直接 die，绝不回退。
+# Returns 1 on network failure; a fingerprint mismatch dies and never falls back.
 install_apk_key() {
   key_path="/etc/apk/keys/${APK_KEY_NAME}"
   if [ -r "$key_path" ] && [ "$(sha256_of "$key_path" || true)" = "$APK_KEY_SHA256" ]; then
@@ -230,8 +221,7 @@ install_opkg_key() {
   return 0
 }
 
-# ---- 签名 feed 安装 -------------------------------------------------------
-# 返回码：0 成功；1 网络/源不可达（允许回退）；2 验签或摘要失败（禁止回退）
+# Returns 1 = feed unreachable (fallback allowed), 2 = verification failed (no fallback)
 
 apk_install_from_feed() {
   sdk="$1"
@@ -240,7 +230,6 @@ apk_install_from_feed() {
   index_url="${base}/packages.adb"
   index_file="${TMP_DIR}/packages.adb"
 
-  # 唯一允许回退的情况：索引压根取不到（网络）
   rm -f "$index_file"
   download_file "$index_url" "$index_file" >/dev/null 2>&1 || return 1
   if [ ! -s "$index_file" ]; then
@@ -248,7 +237,7 @@ apk_install_from_feed() {
     return 2
   fi
 
-  # 索引一旦取到，后面任何失败都属于“验签/事务失败”，必须停止，不再回退
+  # From here on a failure means bad verification, so never fall back
   if ! apk verify "$index_file" >/dev/null 2>&1; then
     printf '签名的包索引校验失败: %s\n' "$index_url" >&2
     return 2
@@ -262,16 +251,13 @@ apk_install_from_feed() {
     printf '%s\n' "$index_url"
   } > "$repo_file"
 
-  # 三个包都显式列出，不再去解析索引猜“有没有”，免得 adbdump 不可用
-  # 或缺包时被静默跳过。（翻译包的 Depends 指向 luci-app-clashoo，
-  # 一起装时依赖关系自然满足。）
+  # List all three so a missing package fails instead of being skipped
   pkgs="clashoo luci-app-clashoo luci-i18n-clashoo-zh-cn"
 
   out="${TMP_DIR}/apk-add.log"
   : > "$out"
 
-  # update / add / upgrade 三步：add 负责首次安装，upgrade 把已装的旧版本顶到最新
-  # （apk add 对已满足的约束不会升级）
+  # apk add does not upgrade packages that are already installed
   if ! apk --repositories-file "$repo_file" update --force-missing-repositories >>"$out" 2>&1; then
     cat "$out" >&2
     return 2
@@ -297,7 +283,6 @@ opkg_install_from_feed() {
   plain_file="${TMP_DIR}/Packages"
   sig_file="${TMP_DIR}/Packages.sig"
 
-  # 唯一允许回退的情况：索引取不到（网络）
   rm -f "$gz_file" "$plain_file" "$sig_file"
   download_file "$packages_url" "$gz_file" >/dev/null 2>&1 || return 1
   if [ ! -s "$gz_file" ]; then
@@ -314,7 +299,7 @@ opkg_install_from_feed() {
     return 2
   fi
 
-  # 索引取到之后，任何失败都属于验签/事务失败，必须停止
+  # From here on a failure means bad verification, so never fall back
   if command -v usign >/dev/null 2>&1; then
     download_file "$sig_url" "$sig_file" >/dev/null 2>&1 || {
       printf '索引签名文件下载失败: %s\n' "$sig_url" >&2
@@ -341,8 +326,7 @@ opkg_install_from_feed() {
     info "系统无 usign，索引验签交由 opkg update 完成"
   fi
 
-  # 临时 conf 保留系统 opkg.conf 的 dest/option 行，只把 lists_dir 换到临时目录，
-  # 再补上项目 feed，避免污染系统的 customfeeds.conf
+  # Use a temporary conf so customfeeds.conf stays untouched
   conf_file="${TMP_DIR}/opkg.conf"
   {
     grep -v '^[[:space:]]*lists_dir' /etc/opkg.conf 2>/dev/null || true
@@ -360,8 +344,6 @@ opkg_install_from_feed() {
     return 2
   fi
 
-  # i18n 是 luci-app-clashoo 的硬依赖（见索引 Depends），一并显式安装；
-  # 装不上就是失败，不再“不可用就跳过”。
   if ! opkg -f "$conf_file" install clashoo luci-app-clashoo luci-i18n-clashoo-zh-cn >>"$out" 2>&1; then
     cat "$out" >&2
     return 2
@@ -370,10 +352,8 @@ opkg_install_from_feed() {
   return 0
 }
 
-# ---- GitHub Release 回退（需显式开启，仅摘要校验）------------------------
-
 github_assets() {
-  payload="$(fetch_text "$GITHUB_API_URL" || true)"
+  payload="$(fetch_text "$GITHUB_API_URL" || fetch_text "${GITHUB_PROXY_PREFIX}${GITHUB_API_URL}" || true)"
   [ -n "$payload" ] || return 1
   printf '%s\n' "$payload" | awk '
     /"name": *"/ {
@@ -464,8 +444,6 @@ github_install() {
   fi
 }
 
-# ---- 主流程 ---------------------------------------------------------------
-
 PM="$(detect_manager)"
 [ "$PM" != "unsupported" ] || die "未找到 opkg 或 apk，无法继续"
 
@@ -486,8 +464,6 @@ else
   install_opkg_key || KEY_OK=0
 fi
 
-# 拿不到公钥（网络）时不能装签名 feed，但也不该直接判死：显式开启回退才走 GitHub。
-# 指纹不匹配在 install_*_key 里已经 die，不会走到这里。
 if [ "${KEY_OK:-1}" -eq 0 ]; then
   if [ "$ALLOW_GITHUB_FALLBACK" != "1" ]; then
     die "无法获取 feed 公钥（网络原因），且未开启 GitHub 回退。网络恢复后重试，或设置 CLASHOO_ALLOW_GITHUB_FALLBACK=1 显式使用 GitHub Release（仅校验摘要，不是包签名验证）"

@@ -63,7 +63,7 @@
 
 **Two cores, one interface**
 - **mihomo (Clash Meta)** — Stable / Alpha / Smart, pick one, fed by YAML subscriptions
-- The Clashoo package ships the mihomo stable release, v1.19.34 (see `PKG_UPSTREAM_VERSION` in `clashoo/Makefile`); fresh installs default to stable. Alpha can be installed manually under "System → Core/Data Components"; existing devices keep their current core choice.
+- The Clashoo package ships the mihomo stable release; fresh installs default to stable. Alpha can be installed manually under "System → Core/Data Components"; existing devices keep their current core choice.
 - **sing-box** — Stable / Alpha switchable, fed by JSON config files
 - Switching cores needs no reinstall; the same UCI config adapts to both sides automatically
 
@@ -100,7 +100,7 @@
 - Component updates: core / core data / plugin itself are checked separately, so failures are easy to pin down
 - Backup & restore: one-click config export / import, plus factory reset, so experimenting is safe
 - One-click download/update of the core, dashboard, and GeoIP / GeoSite data
-- Mirror fallback chain (custom → gh-proxy.com → ghfast.top → direct GitHub)
+- Mirror fallback chain (custom → built-in mirrors → direct GitHub)
 - Two dashboards to choose from: Zashboard / MetaCubeXD
 
 ---
@@ -135,18 +135,10 @@ The sing-box core is downloaded by Clashoo's "Component Update" into a private d
 ### One-click install
 
 ```bash
-# Recommended in mainland China: jsDelivr mirror, more stable than ghfast-style accelerators
 wget -O - https://cdn.jsdelivr.net/gh/kenzok8/openwrt-clashoo@main/scripts/install.sh | ash
 ```
 
-```bash
-# Direct GitHub (when the mirror hasn't synced the latest script yet)
-wget -O - https://raw.githubusercontent.com/kenzok8/openwrt-clashoo/refs/heads/main/scripts/install.sh | ash
-```
-
-> jsDelivr caches `@main` (up to ~12 hours), so a freshly changed script may take a while to take effect.
-> Package downloads go through `GITHUB_PROXY_PREFIX` by default (`https://ghfast.top/`), falling back to direct GitHub on failure;
-> to use another accelerator: `GITHUB_PROXY_PREFIX=https://your-mirror/ wget -O - ... | ash`.
+To upgrade, run the same command again.
 
 How the install script verifies:
 
@@ -155,7 +147,7 @@ How the install script verifies:
 - Only when the signed feed is unreachable (network cause) can `CLASHOO_ALLOW_GITHUB_FALLBACK=1` explicitly enable the GitHub Release fallback; that path only checks the SHA-256 recorded by GitHub — **not package signature verification** — and does not protect against a compromised publisher account
 
 ```bash
-CLASHOO_ALLOW_GITHUB_FALLBACK=1 sh install.sh
+wget -O - https://cdn.jsdelivr.net/gh/kenzok8/openwrt-clashoo@main/scripts/install.sh | CLASHOO_ALLOW_GITHUB_FALLBACK=1 ash
 ```
 
 <details>
@@ -182,30 +174,6 @@ What this protects against, and what it doesn't: it stops man-in-the-middle atta
 
 </details>
 
-### Feed install
-
-Run on the OpenWrt router:
-
-```bash
-wget -qO- https://down.dllkids.xyz/openwrt-feed/openwrt-feed-setup.sh | sh
-```
-
-The script automatically:
-
-- ✅ Detects the SDK version (24.10 / 25.12) and CPU architecture
-- ✅ Checks whether a feed exists for that architecture (covers `Packages.gz` / `APKINDEX.tar.gz` / `packages.adb` indexes), falling back to `all` if not
-- ✅ Downloads the matching public key: opkg → `opkg-key add`; apk → into `/etc/apk/keys/`
-- ✅ Writes/updates the feed config (`customfeeds.conf` or `/etc/apk/repositories`) without duplicating entries
-- ✅ Runs `opkg update` / `apk update` (apk falls back to `--allow-untrusted` if signature verification fails)
-- ✅ Installs a matching `vmlinux-btf` for the running kernel (`uname -r`) when BTF is missing (only honk / dae need it; clashoo itself doesn't)
-
-The script only sets up the feed — it doesn't install any packages. Install them yourself afterwards:
-
-```bash
-apk add clashoo luci-app-clashoo        # 25.12
-opkg install clashoo luci-app-clashoo   # 24.10
-```
-
 ### Build from source
 
 ```bash
@@ -217,14 +185,10 @@ make package/luci-app-clashoo/compile V=s
 ### Uninstall
 
 ```bash
-wget -O - https://raw.githubusercontent.com/kenzok8/openwrt-clashoo/refs/heads/main/scripts/uninstall.sh | ash
+wget -O - https://cdn.jsdelivr.net/gh/kenzok8/openwrt-clashoo@main/scripts/uninstall.sh | ash
 ```
 
-If GitHub is hard to reach from mainland China, use a mirror:
-
-```bash
-wget -O - https://ghfast.top/https://raw.githubusercontent.com/kenzok8/openwrt-clashoo/refs/heads/main/scripts/uninstall.sh | ash
-```
+This also deletes the config in `/etc/config/clashoo` and `/etc/clashoo`; export a backup from the System page first if you need it.
 
 ---
 

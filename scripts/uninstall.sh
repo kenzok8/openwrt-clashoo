@@ -26,17 +26,11 @@ else
   echo "No supported package manager found (opkg/apk), skip package removal."
 fi
 
-# Always safe: purely runtime/temp files, never owned by the package manager.
 echo "Cleaning runtime temp files..."
 rm -rf /tmp/clashoo /tmp/clashoo-install /tmp/clashoo_* /tmp/luci* 2>/dev/null || true
 
-# CRITICAL: only delete package-owned files (config / init.d / dirs) when the
-# core package was actually removed. If it's still installed - e.g. nikki, which
-# depends on the clashoo-provided `mihomo`, blocks `apk del clashoo` - deleting
-# these behind the package manager's back corrupts apk's state: the db keeps
-# owning files that no longer exist, so a later same-version reinstall only
-# writes `.apk-new` and never restores them, leaving the UI broken
-# ("kernel not installed" / start stuck). Leave them in place instead.
+# If clashoo is still installed (e.g. nikki needs its `mihomo`), keep its files:
+# deleting them corrupts the package database and a reinstall never restores them.
 if core_still_installed; then
   echo "WARNING: 'clashoo' is still installed because other packages depend on it"
   echo "         (e.g. nikki depends on the clashoo-provided 'mihomo')."

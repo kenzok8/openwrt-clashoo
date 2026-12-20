@@ -12,8 +12,6 @@
 
 <pre><code>wget -O - https://raw.githubusercontent.com/kenzok8/openwrt-clashoo/refs/heads/main/scripts/install.sh | ash</code></pre>
 
-<blockquote>jsDelivr 对 <code>@main</code> 有缓存（最长约 12 小时），刚改过的脚本可能延迟生效。安装包下载默认走 <code>GITHUB_PROXY_PREFIX</code>（默认 <code>https://ghfast.top/</code>），失败自动回落直连。换加速站：<code>GITHUB_PROXY_PREFIX=https://你的加速站/ wget -O - … | ash</code>。</blockquote>
-
 <h2 id="verify">脚本校验什么</h2>
 
 <ul>
@@ -22,7 +20,7 @@
   <li>只有签名 feed 不可达（纯网络原因）时，才可以用 <code>CLASHOO_ALLOW_GITHUB_FALLBACK=1</code> 显式走 GitHub Release 回退；那条路只核对 GitHub 记录的 SHA-256，<b>不是</b>包签名</li>
 </ul>
 
-<pre><code>CLASHOO_ALLOW_GITHUB_FALLBACK=1 sh install.sh</code></pre>
+<pre><code>wget -O - https://cdn.jsdelivr.net/gh/kenzok8/openwrt-clashoo@main/scripts/install.sh | CLASHOO_ALLOW_GITHUB_FALLBACK=1 ash</code></pre>
 
 <p>公钥脚本自己会导入，不用手工操作。要自己核对指纹：</p>
 
@@ -70,13 +68,13 @@ make package/luci-app-clashoo/compile V=s</code></pre>
   <tr><td><code>unzip</code></td><td>解压下载的面板压缩包</td></tr>
 </table>
 
-<p><code>curl</code> 被运行时脚本调用，但未写进 Makefile 的 DEPENDS。<code>luci-app-clashoo</code> 另依赖 <code>luci-base</code>；中文翻译在独立的 <code>luci-i18n-clashoo-zh-cn</code> 包里（它依赖 <code>luci-app-clashoo</code>，固件勾中文时自动带上）。</p>
+<p><code>luci-app-clashoo</code> 另依赖 <code>luci-base</code>；中文翻译在独立的 <code>luci-i18n-clashoo-zh-cn</code> 包里（它依赖 <code>luci-app-clashoo</code>，固件勾中文时自动带上）。</p>
 
 <h2 id="uninstall">卸载</h2>
 
-<pre><code>wget -O - https://raw.githubusercontent.com/kenzok8/openwrt-clashoo/refs/heads/main/scripts/uninstall.sh | ash</code></pre>
+<pre><code>wget -O - https://cdn.jsdelivr.net/gh/kenzok8/openwrt-clashoo@main/scripts/uninstall.sh | ash</code></pre>
 
-<p>卸载会停服务、删包。配置留在 <code>/etc/config/clashoo</code> 与配置文件目录，确认不再用之后手动清理。</p>
+<p>卸载会停服务、删包，并<b>一起删除</b> <code>/etc/config/clashoo</code> 和 <code>/etc/clashoo</code>，需要保留请先导出备份。</p>
 
 <h2 id="app">配套 App</h2>
 

@@ -63,7 +63,7 @@
 
 **双内核，一个界面**
 - **mihomo（Clash Meta）** — 稳定版 / Alpha 版 / Smart 版三选一，走 YAML 订阅
-- Clashoo 安装包自带 mihomo 正式版 v1.19.34（版本见 `clashoo/Makefile` 的 `PKG_UPSTREAM_VERSION`）；新安装默认使用正式版。Alpha 可在「系统 → 内核/数据组件」手动安装，已有设备保留原来的内核选择。
+- Clashoo 安装包自带 mihomo 正式版；新安装默认使用正式版。Alpha 可在「系统 → 内核/数据组件」手动安装，已有设备保留原来的内核选择。
 - **sing-box** — 稳定版 / Alpha 版可切，走 JSON 配置文件
 - 内核切换无需重装，同一套 UCI 配置自动适配两端
 
@@ -100,7 +100,7 @@
 - 组件更新：内核 / 内核数据 / 插件本体按组件单独检查更新，便于定位失败
 - 备份与还原：配置一键导出 / 导入，支持还原出厂默认设置，折腾不怕坏
 - 内核、管理面板、GeoIP / GeoSite 一键下载/更新
-- 镜像源自动回退（自定义 → gh-proxy.com → ghfast.top → 直连 GitHub 兜底）
+- 镜像源自动回退（自定义 → 内置镜像 → 直连 GitHub）
 - 面板二选一 Zashboard / MetaCubeXD
 
 ---
@@ -137,18 +137,10 @@ sing-box 内核通过 Clashoo 的「组件更新」下载到私有目录，不�
 ### 一键安装
 
 ```bash
-# 大陆推荐：jsDelivr 镜像，比 ghfast 之类的加速站稳定
 wget -O - https://cdn.jsdelivr.net/gh/kenzok8/openwrt-clashoo@main/scripts/install.sh | ash
 ```
 
-```bash
-# 直连 GitHub（镜像还没同步到最新脚本时用）
-wget -O - https://raw.githubusercontent.com/kenzok8/openwrt-clashoo/refs/heads/main/scripts/install.sh | ash
-```
-
-> jsDelivr 对 `@main` 有缓存（最长约 12 小时），刚改过的脚本可能延迟生效。
-> 安装包下载默认走 `GITHUB_PROXY_PREFIX`（默认 `https://ghfast.top/`），失败会自动回落到直连 GitHub；
-> 想换加速站可以 `GITHUB_PROXY_PREFIX=https://你的加速站/ wget -O - ... | ash`。
+升级：重跑上面的命令。
 
 安装脚本的校验行为：
 
@@ -157,7 +149,7 @@ wget -O - https://raw.githubusercontent.com/kenzok8/openwrt-clashoo/refs/heads/m
 - 只有签名 feed 不可达（网络原因）时，才可以用 `CLASHOO_ALLOW_GITHUB_FALLBACK=1` 显式开启 GitHub Release 回退；该路径只校验 GitHub 记录的 SHA-256，**不是包签名验证**，也不防发布账号失陷
 
 ```bash
-CLASHOO_ALLOW_GITHUB_FALLBACK=1 sh install.sh
+wget -O - https://cdn.jsdelivr.net/gh/kenzok8/openwrt-clashoo@main/scripts/install.sh | CLASHOO_ALLOW_GITHUB_FALLBACK=1 ash
 ```
 
 <details>
@@ -184,30 +176,6 @@ sha256sum dllkids-feed.pub dllkids-feed.pub.pem
 
 </details>
 
-### 软件源安装
-
-在 OpenWrt 路由器上执行以下命令：
-
-```bash
-wget -qO- https://down.dllkids.xyz/openwrt-feed/openwrt-feed-setup.sh | sh
-```
-
-脚本自动完成：
-
-- ✅ 检测 SDK 版本（24.10 / 25.12）与处理器架构
-- ✅ 检测该架构 feed 是否存在（覆盖 `Packages.gz` / `APKINDEX.tar.gz` / `packages.adb` 三类索引），缺则回退 `all`
-- ✅ 下载对应公钥，opkg → `opkg-key add`；apk → 放入 `/etc/apk/keys/`
-- ✅ 写入/更新源配置（`customfeeds.conf` 或 `/etc/apk/repositories`），不会重复堆积
-- ✅ 执行 `opkg update` / `apk update`（apk 签名校验失败时自动回退 `--allow-untrusted`）
-- ✅ 内核缺 BTF 时按 `uname -r` 补装 `vmlinux-btf`（honk / dae 才需要，clashoo 本身不用）
-
-脚本只配源、不装包；配好源后自己装：
-
-```bash
-apk add clashoo luci-app-clashoo        # 25.12
-opkg install clashoo luci-app-clashoo   # 24.10
-```
-
 ### 源码编译
 
 ```bash
@@ -219,14 +187,10 @@ make package/luci-app-clashoo/compile V=s
 ### 卸载
 
 ```bash
-wget -O - https://raw.githubusercontent.com/kenzok8/openwrt-clashoo/refs/heads/main/scripts/uninstall.sh | ash
+wget -O - https://cdn.jsdelivr.net/gh/kenzok8/openwrt-clashoo@main/scripts/uninstall.sh | ash
 ```
 
-大陆网络访问 GitHub 受限，可用镜像加速：
-
-```bash
-wget -O - https://ghfast.top/https://raw.githubusercontent.com/kenzok8/openwrt-clashoo/refs/heads/main/scripts/uninstall.sh | ash
-```
+会连同 `/etc/config/clashoo` 和 `/etc/clashoo` 里的配置一起删除，需要保留请先在「系统」页导出备份。
 
 ---
 
