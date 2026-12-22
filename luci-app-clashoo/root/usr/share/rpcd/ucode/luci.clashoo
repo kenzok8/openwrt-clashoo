@@ -140,6 +140,7 @@ const COMPONENT_UPDATE_STATE_FILE = '/tmp/clashoo_component_update_state';
 const COMPONENT_CHECK_RUN_FILE = '/var/run/clashoo_component_check';
 const COMPONENT_CHECK_DIR = '/tmp/clashoo_component_check';
 const COMPONENT_CHECK_CACHE_FILE = '/tmp/clashoo_component_latest.json';
+const COMPONENT_CHECK_CACHE_TTL = 3600;
 const SUBSCRIPTION_UPDATE_SCRIPT = '/usr/share/clashoo/update/subscription_update.sh';
 const SUBSCRIPTION_UPDATE_STATUS_FILE = '/usr/share/clashbackup/subscription_update.status';
 const SUBSCRIPTION_UPDATE_LOCK_DIR = '/tmp/clashoo_subscription_update.lock';
@@ -1171,8 +1172,12 @@ if (access(COMPONENT_CHECK_CACHE_FILE, 'r')) {
 	let raw = readfile(COMPONENT_CHECK_CACHE_FILE) || '';
 	try {
 		let parsed = json(raw);
-		if (parsed && type(parsed.latest) == 'object')
-			return parsed.latest;
+		if (parsed && type(parsed.latest) == 'object') {
+			let age = time() - int(parsed.checked_at || 0);
+			if (age >= 0 && age <= COMPONENT_CHECK_CACHE_TTL)
+				return parsed.latest;
+			unlink(COMPONENT_CHECK_CACHE_FILE);
+		}
 	} catch (e) {}
 }
 return {};

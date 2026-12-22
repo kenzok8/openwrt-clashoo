@@ -940,7 +940,9 @@ return view.extend({
 
     clashoo.componentStatus().then(function (data) {
       var comps = data.components || [];
-      if (data.latest && typeof data.latest === 'object' && Object.keys(data.latest).length)
+      if (!data.checking && data.latest && typeof data.latest === 'object')
+        self._compLatest = data.latest;
+      else if (data.latest && typeof data.latest === 'object' && Object.keys(data.latest).length)
         self._compLatest = data.latest;
       if (self._compArchWrap)
         self._replaceChildren(self._compArchWrap, [self._renderComponentArchRow(data.arch)]);
