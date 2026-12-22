@@ -50,9 +50,12 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Build packages
-        uses: kenzok8/gh-action-sdk@main
+        uses: kenzok8/gh-action-sdk@44f98c51d04aebd1aa79fe4f603559c1ec2085da
         env:
           ARCH: ${{ matrix.arch }}-openwrt-${{ matrix.sdk }}
+          # 24.10 自带的 Go 1.23 已停止维护，换成与上游一致的 1.26
+          GOLANG_REPO: ${{ matrix.sdk == '24.10' && 'https://github.com/kenzok8/golang' || '' }}
+          GOLANG_BRANCH: "1.26"
           FEEDNAME: clashoo
           PACKAGES: clashoo luci-app-clashoo
           NO_REFRESH_CHECK: true
