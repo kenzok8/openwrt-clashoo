@@ -73,6 +73,17 @@
 
 <p>异步任务还在跑、内核进程卡住、更新任务占着锁，都会让停止按钮看起来没反应。等几秒刷新状态，或看插件日志；别连着猛点启停。</p>
 
+<h2 id="memory">小内存设备内存占用高 / OOM</h2>
+
+<p>Clashoo 默认已开启 <code>geodata-loader: memconservative</code>，并用内置 <code>cn.mrs</code> 替代自身的 <code>geosite:cn</code>，不会主动加载完整 <code>geosite.dat</code>。如果 256MB 等小内存设备仍出现内存吃紧或 OOM，通常来自订阅源本身：</p>
+
+<ul>
+  <li>订阅规则或 DNS 策略里包含大量 <code>GEOSITE</code>，触发内核加载整包 <code>geosite.dat</code></li>
+  <li>订阅挂载了过多体积较大的规则集（<code>rule-providers</code>）</li>
+</ul>
+
+<p>建议在订阅转换端精简规则，或自备精简 <code>.mrs</code> 规则模板后在 <code>配置 → 模板复写</code> 中套用。</p>
+
 <h2 id="rollback">配置改坏了</h2>
 
 <p>去 <code>系统 → 备份与还原</code>：</p>
