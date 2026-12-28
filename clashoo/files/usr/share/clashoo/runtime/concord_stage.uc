@@ -80,6 +80,18 @@ if (match(text, /ip-asn/i)) {
 		if (stat(CONF_DIR + '/' + f)?.size) { copy_file(CONF_DIR + '/' + f, 'ASN.mmdb'); break; }
 }
 
+// 订阅常带的无用字段，留着每次启动都会报警告
+delete doc['clash-for-android'];
+if (type(doc.profile) == 'object') delete doc.profile.tracing;
+
+// 部分节点不兼容 HTTP 的连续测速请求，已知支持 HTTPS 的测速地址直接换掉
+function secure_test_url(o) {
+	if (type(o) == 'object' && type(o.url) == 'string')
+		o.url = replace(o.url, /^http:(\/\/(cp\.cloudflare\.com|www\.gstatic\.com|www\.google\.com)\/generate_204)$/, 'https:$1');
+}
+for (let g in (type(doc['proxy-groups']) == 'array' ? doc['proxy-groups'] : [])) secure_test_url(g);
+for (let name, p in (type(doc['proxy-providers']) == 'object' ? doc['proxy-providers'] : {})) secure_test_url(p?.['health-check']);
+
 delete doc['external-ui-name'];
 if (copy_dashboard()) doc['external-ui'] = './dashboard';
 else delete doc['external-ui'];
