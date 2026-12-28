@@ -58,7 +58,12 @@ let text = readfile(src_path);
 if (substr(text || '', 0, 1) != '{') fail('配置还没有编译');
 let doc = json(text);
 
-if (doc.tun?.enable) fail('Concord 实验内核暂不支持 TUN，请改用 TPROXY 或 Redirect');
+if (doc.tun?.enable) {
+	// 防火墙规则按网卡名放行，须与 mihomo 的默认名一致
+	doc.tun.device = 'Meta';
+	// 它的 auto-redirect 会改写 fw4，并放行外网到 TUN 的转发
+	doc.tun['auto-redirect'] = false;
+}
 
 for (let kind in ['rule-providers', 'proxy-providers']) {
 	for (let name, p in (type(doc[kind]) == 'object' ? doc[kind] : {})) {

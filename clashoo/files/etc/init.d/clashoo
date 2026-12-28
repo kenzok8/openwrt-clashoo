@@ -1530,13 +1530,14 @@ _mihomo_preflight_test() {
 	fi
 }
 
-# Concord 没能应用配置时进程可能还活着，要等控制接口应答才算启动成功
+# Concord 没能应用配置或建好 TUN 时进程可能还活着，都确认了才算启动成功
 _concord_ready() {
 	is_concord_core || return 0
 	local _dp
 	_dp="$(jsonfilter -i "$CONCORD_HOME/clashoo.json" -e '@["external-controller"]' 2>/dev/null)"
 	[ -n "$_dp" ] || return 0
-	curl -s --noproxy '*' -m 2 -o /dev/null "http://127.0.0.1:${_dp##*:}/version"
+	curl -s --noproxy '*' -m 2 -o /dev/null "http://127.0.0.1:${_dp##*:}/version" || return 1
+	[ "$(jsonfilter -i "$CONCORD_HOME/clashoo.json" -e '@.tun.enable' 2>/dev/null)" != "true" ] || [ -d /sys/class/net/Meta ]
 }
 
 _start_launch_core() {
