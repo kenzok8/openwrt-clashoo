@@ -1074,6 +1074,7 @@ fi
 rm -f /tmp/clash.gz /tmp/clash /usr/share/clashoo/core_down_complete 2>/dev/null
 touch /var/run/core_update 2>/dev/null
 write_log "内核下载任务启动"
+[ "$CORETYPE" = "6" ] && { write_log "Concord 实验内核暂不支持自动下载"; exit 1; }
 write_log "下载架构：${MODELTYPE:-未设置}"
 
 if [ -n "$CUSTOM_CORE_URL" ]; then

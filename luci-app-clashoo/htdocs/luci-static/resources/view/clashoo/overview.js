@@ -528,6 +528,8 @@ return view.extend({
     if (!family)
       return _("Not running");
     var f = family === 'singbox' ? 'sing-box' : 'mihomo';
+    if (channel === 'concord')
+      return 'Concord';
     if (channel !== 'smart' && channel !== 'alpha')
       return _(family === 'singbox' ? "sing-box Stable" : "mihomo Stable");
     var c = channel === 'smart' ? _("Smart") : _("Alpha");
@@ -539,6 +541,7 @@ return view.extend({
     if (family === 'singbox')
       return dcore === '5' ? 'alpha' : 'stable';
     if (dcore === '1') return 'smart';
+    if (dcore === '6') return 'concord';
     return dcore === '3' ? 'alpha' : 'stable';
   },
 
@@ -551,6 +554,7 @@ return view.extend({
     if (family === 'singbox') return 'singbox';
     /* 优先用 ubus status 实时返回的 dcore，避免 uci.get LuCI 缓存切换后滞后 */
     var dcore = (st && st.dcore) || uci.get('clashoo', 'config', 'dcore') || '2';
+    if (dcore === '6') return 'concord';
     return dcore === '1' ? 'smart' : 'mihomo';
   },
 
