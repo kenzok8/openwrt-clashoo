@@ -4,7 +4,7 @@
  * 用法：concord_stage.uc <config.json> <主目录> <输出文件> */
 'use strict';
 
-import { readfile, writefile, stat, lstat, access, mkdir, rename, unlink, chmod, readlink } from 'fs';
+import { readfile, writefile, stat, lstat, access, mkdir, rename, unlink, chmod, readlink, popen } from 'fs';
 
 const src_path = ARGV[0], home = ARGV[1], out_path = ARGV[2];
 const CONF_DIR = getenv('CLASHOO_CONF_DIR') || '/etc/clashoo';
@@ -34,10 +34,18 @@ function copy_file(from, rel) {
 	if (d && d.type == 'file' && d.mtime >= s.mtime) return;
 	make_parents(rel);
 	let tmp = dst + '.new';
-	if (system('cp -L ' + quote(from) + ' ' + quote(tmp)) != 0 || !rename(tmp, dst)) {
+	if (system('cp -pL ' + quote(from) + ' ' + quote(tmp)) != 0 || !rename(tmp, dst)) {
 		unlink(tmp);
 		fail('无法复制 ' + from + '，请检查内存空间');
 	}
+}
+
+// 没写 path 的远程资源，mihomo 和 Concord 都按网址的 md5 命名缓存
+function cache_path(kind, url) {
+	let p = popen("printf '%s' " + quote(url) + ' | md5sum', 'r');
+	let sum = substr(p?.read('all') || '', 0, 32);
+	p?.close();
+	return match(sum, /^[0-9a-f]{32}$/) ? (kind == 'rule-providers' ? 'rules/' : 'proxies/') + sum : null;
 }
 
 function copy_dashboard() {
@@ -67,7 +75,13 @@ if (doc.tun?.enable) {
 
 for (let kind in ['rule-providers', 'proxy-providers']) {
 	for (let name, p in (type(doc[kind]) == 'object' ? doc[kind] : {})) {
-		if (type(p) != 'object' || type(p.path) != 'string' || !length(p.path)) continue;
+		if (type(p) != 'object') continue;
+		if (type(p.path) != 'string' || !length(p.path)) {
+			// 主目录在内存里，不带上旧缓存的话每次开机都要重新下载，期间规则不生效
+			let rel = (p.type == 'http' && type(p.url) == 'string') ? cache_path(kind, p.url) : null;
+			if (rel) copy_file(CONF_DIR + '/' + rel, rel);
+			continue;
+		}
 		let rel = p.path;
 		if (substr(rel, 0, length(CONF_DIR) + 1) == CONF_DIR + '/') rel = substr(rel, length(CONF_DIR) + 1);
 		rel = replace(rel, /^(\.\/+)+/, '');
