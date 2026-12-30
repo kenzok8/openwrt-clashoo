@@ -584,6 +584,13 @@ jobs:
           find merged -type f -print -quit | grep -q . || { echo "No packages to aggregate"; exit 1; }
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
+      - name: Restore SDK host tools cache
+        if: steps.download.outputs.changed == 'true'
+        uses: actions/cache@v6
+        with:
+          path: .sdk-host-tools
+          key: openwrt-sdk-host-tools-25.12.7-x86_64-v1
+
       - name: Generate signed indexes
         if: steps.download.outputs.changed == 'true'
         env:
@@ -598,55 +605,62 @@ jobs:
           printf '%s\n' "$PRIVATE_KEY" > private-key.pem
           chmod -R a+w merged/
 
-          echo "=== [1/3] fetch SDK (25.12-SNAPSHOT x86_64, host-side) ==="
+          SDK_VERSION="25.12.7"
+          SDK_DIR="$PWD/.sdk-host-tools"
+          echo "=== [1/3] prepare SDK host tools (${SDK_VERSION} x86_64) ==="
           # The SDK host tools (apk/usign/mkhash) are self-contained: they
           # ship their own loader + libs, so they run directly on the runner.
-          # No docker, no setup.sh: setup.sh downloads the SDK tarball from
-          # mirror-03 (~22 KB/s, hung two runs in a row), so we fetch it
-          # ourselves from a fast mirror with retry + sha256 verification.
-          # NOTE: sha256sums and the tarball must come from the SAME mirror:
-          # 25.12-SNAPSHOT rebuilds often and mirrors skew by a build.
-          command -v zstd >/dev/null || {
-            echo "zstd missing, installing..."
-            sudo apt-get update -qq && sudo apt-get install -y -qq zstd
-          }
-          SDK_GOT=""
-          for M in https://ftp.halifax.rwth-aachen.de/openwrt https://downloads.openwrt.org; do
-            echo "--- trying mirror: $M ---"
-            rm -f sdk-sha256sums sdk.tar.zst
-            timeout 120 curl -fsSL --retry 2 --connect-timeout 15 \
-              "$M/releases/25.12-SNAPSHOT/targets/x86/64/sha256sums" -o sdk-sha256sums || {
-              echo "sha256sums fetch failed from $M"
-              continue
+          # Pin to a stable 25.12.x release (not 25.12-SNAPSHOT, which 404s on
+          # fast mirrors) and cache the extracted host tools across runs.
+          if [ -x "$SDK_DIR/staging_dir/host/bin/apk" ] && \
+             [ -x "$SDK_DIR/staging_dir/host/bin/usign" ] && \
+             [ -x "$SDK_DIR/staging_dir/host/bin/mkhash" ] && \
+             [ -x "$SDK_DIR/scripts/ipkg-make-index.sh" ]; then
+            echo "SDK host tools restored from cache: $SDK_DIR"
+          else
+            command -v zstd >/dev/null || {
+              echo "zstd missing, installing..."
+              sudo apt-get update -qq && sudo apt-get install -y -qq zstd
             }
-            SDK_FILE=$(grep -i 'openwrt-sdk-.*\.tar\.zst' sdk-sha256sums | awk '{print $2}' | tr -d '*' | head -1)
-            [ -n "$SDK_FILE" ] || { echo "no SDK file in sha256sums from $M"; continue; }
-            echo "SDK file: $SDK_FILE"
-            EXPECTED=$(grep -i 'openwrt-sdk-.*\.tar\.zst' sdk-sha256sums | awk '{print $1}' | head -1)
-            # Fresh download per mirror (no resume across mirrors: snapshot
-            # skew would corrupt the file). 600s cap: a >=500 KB/s mirror
-            # finishes the ~271 MB tarball inside it; a slow one fails fast.
-            if timeout --kill-after=30 600 curl -fSL --retry 2 --retry-delay 5 --connect-timeout 15 \
-              "$M/releases/25.12-SNAPSHOT/targets/x86/64/$SDK_FILE" -o sdk.tar.zst; then
-              ACTUAL=$(sha256sum sdk.tar.zst | awk '{print $1}')
-              if [ "$ACTUAL" = "$EXPECTED" ]; then
-                echo "SDK verified from $M"
-                SDK_GOT="$M"
-                break
+            SDK_GOT=""
+            for M in https://ftp.halifax.rwth-aachen.de/openwrt https://downloads.openwrt.org; do
+              echo "--- trying mirror: $M ---"
+              rm -f sdk-sha256sums sdk.tar.zst
+              timeout 120 curl -fsSL --retry 2 --connect-timeout 15 \
+                "$M/releases/${SDK_VERSION}/targets/x86/64/sha256sums" -o sdk-sha256sums || {
+                echo "sha256sums fetch failed from $M"
+                continue
+              }
+              SDK_FILE=$(grep -i 'openwrt-sdk-.*\.tar\.zst' sdk-sha256sums | awk '{print $2}' | tr -d '*' | head -1)
+              [ -n "$SDK_FILE" ] || { echo "no SDK file in sha256sums from $M"; continue; }
+              echo "SDK file: $SDK_FILE"
+              EXPECTED=$(grep -i 'openwrt-sdk-.*\.tar\.zst' sdk-sha256sums | awk '{print $1}' | head -1)
+              if timeout --kill-after=30 600 curl -fSL --retry 2 --retry-delay 5 --connect-timeout 15 \
+                "$M/releases/${SDK_VERSION}/targets/x86/64/$SDK_FILE" -o sdk.tar.zst; then
+                ACTUAL=$(sha256sum sdk.tar.zst | awk '{print $1}')
+                if [ "$ACTUAL" = "$EXPECTED" ]; then
+                  echo "SDK verified from $M"
+                  SDK_GOT="$M"
+                  break
+                fi
+                echo "sha256 mismatch from $M, next mirror"
+              else
+                echo "download failed/timed out from $M, next mirror"
               fi
-              echo "sha256 mismatch from $M (snapshot skew), next mirror"
-            else
-              echo "download failed/timed out from $M, next mirror"
-            fi
-          done
-          [ -n "$SDK_GOT" ] || { echo "All SDK mirrors failed"; exit 1; }
-          # --no-same-owner: as root, GNU tar would otherwise try to restore
-          # the tarball’s recorded uid/gid (1000) and fail; as a normal user
-          # this is already the default, so it is a no-op on the runner.
-          tar --no-same-owner -I zstd -xf sdk.tar.zst
-          SDK_DIR="$PWD/$(echo openwrt-sdk-*/ | sed 's:/$::')"
+            done
+            [ -n "$SDK_GOT" ] || { echo "All SDK mirrors failed"; exit 1; }
+            rm -rf "$SDK_DIR"
+            mkdir -p "$SDK_DIR"
+            # --no-same-owner: as root, GNU tar would otherwise try to restore
+            # the tarball’s recorded uid/gid (1000) and fail; as a normal user
+            # this is already the default, so it is a no-op on the runner.
+            tar --no-same-owner -I zstd --strip-components=1 -C "$SDK_DIR" -xf sdk.tar.zst \
+              --wildcards '*/staging_dir/host/*' '*/scripts/ipkg-make-index.sh'
+            rm -f sdk.tar.zst sdk-sha256sums
+          fi
           [ -x "$SDK_DIR/staging_dir/host/bin/apk" ] || { echo "SDK apk tool missing"; exit 1; }
           [ -x "$SDK_DIR/staging_dir/host/bin/usign" ] || { echo "SDK usign tool missing"; exit 1; }
+          [ -x "$SDK_DIR/staging_dir/host/bin/mkhash" ] || { echo "SDK mkhash tool missing"; exit 1; }
           [ -x "$SDK_DIR/scripts/ipkg-make-index.sh" ] || { echo "ipkg-make-index.sh missing"; exit 1; }
           echo "SDK ready: $SDK_DIR"
           export SDK_DIR
