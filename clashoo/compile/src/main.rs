@@ -4,6 +4,7 @@ mod uci;
 mod yaml;
 
 use serde_json::{json, Map, Value};
+use std::net::IpAddr;
 use std::collections::HashSet;
 use std::io::{BufWriter, Write};
 use std::{env, fs, process::exit};
@@ -13,6 +14,8 @@ type Obj = Map<String, Value>;
 
 const CANARIES: [&str; 4] =
     ["use-application-dns.net", "mask.icloud.com", "mask-h2.icloud.com", "_dns.resolver.arpa"];
+
+const LANDING_TEST_PORT: u16 = 17899;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -758,8 +761,120 @@ fn rule_set_name(r: &str) -> Option<String> {
     starts_ci(r, "RULE-SET,").then(|| r[9..].split(',').next().unwrap().to_ascii_lowercase())
 }
 
+/// 家宽落地的匹配项：内网地址当作设备（来源），公网地址和域名当作目标
+fn landing_matcher(v: &str) -> Option<(bool, bool, String)> {
+    let v = v.trim();
+    if v.is_empty() || v.contains(|c: char| c.is_ascii_whitespace() || ",()".contains(c)) {
+        return None;
+    }
+    let mut parts = v.split('/');
+    let host = parts.next()?;
+    let Ok(ip) = host.parse::<IpAddr>() else {
+        return (!v.contains(['/', ':'])).then(|| (false, false, format!("DOMAIN-SUFFIX,{v}")));
+    };
+    let bits = if ip.is_ipv4() { 32 } else { 128 };
+    let len = match parts.next() {
+        None => bits,
+        Some(l) if (1..=3).contains(&l.len()) && l.bytes().all(|b| b.is_ascii_digit()) => l.parse().ok()?,
+        Some(_) => return None,
+    };
+    if len > bits || parts.next().is_some() {
+        return None;
+    }
+    let device = match ip {
+        IpAddr::V4(a) => a.is_private(),
+        IpAddr::V6(a) => a.segments()[0] & 0xfe00 == 0xfc00 || a.segments()[0] & 0xffc0 == 0xfe80,
+    };
+    Some((device, !device, format!("{},{host}/{len}", if device { "SRC-IP-CIDR" } else { "IP-CIDR" })))
+}
+
+/// 家宽落地：指定流量先走前置策略组，再从家宽节点出去；连不上就报错，不会改走别的出口。
+/// 返回目标规则和设备规则。
+fn landing(doc: &mut Obj, cfg: &uci::Config, primary: &str) -> Option<(Vec<String>, Vec<String>)> {
+    let sec = cfg.named("landing").filter(|s| s.b("enabled", false))?;
+    let (kind, server, port) = (sec.trimmed("type"), sec.trimmed("server"), sec.trimmed("port"));
+    if !["socks5", "http", "ss"].contains(&kind)
+        || server.is_empty()
+        || !(1..=5).contains(&port.len())
+        || !port.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let port = port.parse::<u16>().ok().filter(|p| *p > 0)?;
+    if !doc.get("proxies").is_some_and(Value::is_array) {
+        set(doc, "proxies", Vec::<Value>::new());
+    }
+    let used: HashSet<String> = ["proxies", "proxy-groups"]
+        .iter()
+        .filter_map(|k| doc.get(*k)?.as_array())
+        .flatten()
+        .filter_map(|p| p.get("name")?.as_str().map(String::from))
+        .collect();
+    let front = match sec.trimmed("front") {
+        f if used.contains(f) => f,
+        _ => primary,
+    };
+    let mut target = String::from("家宽落地");
+    while used.contains(&target) {
+        target.push('_');
+    }
+
+    // GLOBAL 含全部节点，拿它当前置会绕回自己；没有可用前置时宁可拒绝
+    if !used.contains(front) {
+        target = "REJECT".into();
+    } else {
+        let mut node = Map::new();
+        set(&mut node, "name", target.as_str());
+        set(&mut node, "type", kind);
+        set(&mut node, "server", server);
+        set(&mut node, "port", port);
+        let (user, pass) = (sec.get("username").unwrap_or(""), sec.get("password").unwrap_or(""));
+        if kind == "ss" {
+            set(&mut node, "cipher", sec.trimmed("cipher"));
+        } else {
+            if !user.is_empty() {
+                set(&mut node, "username", user);
+            }
+            if sec.b("tls", false) {
+                set(&mut node, "tls", true);
+            }
+        }
+        if kind == "ss" || !pass.is_empty() {
+            set(&mut node, "password", pass);
+        }
+        set(&mut node, "dialer-proxy", front);
+        doc["proxies"].as_array_mut().unwrap().push(node.into());
+        for g in doc.get_mut("proxy-groups").and_then(Value::as_array_mut).into_iter().flatten() {
+            let Value::Object(g) = g else { continue };
+            if !["include-all", "include-all-proxies"].iter().any(|k| g.get(*k) == Some(&Value::Bool(true))) {
+                continue;
+            }
+            let old = g.get("exclude-filter").and_then(Value::as_str).filter(|s| !s.is_empty());
+            let new = format!("{}^{target}$", old.map(|o| format!("{o}`")).unwrap_or_default());
+            set(g, "exclude-filter", new);
+        }
+        if !doc.get("listeners").is_some_and(Value::is_array) {
+            set(doc, "listeners", Vec::<Value>::new());
+        }
+        doc["listeners"].as_array_mut().unwrap().push(serde_json::json!({
+            "name": "clashoo-landing-test", "type": "mixed", "listen": "127.0.0.1",
+            "port": LANDING_TEST_PORT, "users": [], "proxy": target
+        }));
+    }
+
+    let (mut targets, mut devices) = (Vec::new(), Vec::new());
+    for (device, ip, rule) in sec.list("match").unwrap_or_default().iter().filter_map(|v| landing_matcher(v)) {
+        let dst = if device { &mut devices } else { &mut targets };
+        dst.push(format!("AND,((NETWORK,UDP),({rule})),REJECT"));
+        dst.push(format!("{rule},{target}{}", if ip { ",no-resolve" } else { "" }));
+    }
+    Some((targets, devices))
+}
+
 fn rules(doc: &mut Obj, cfg: &uci::Config, m: &Section, leak: bool, fake_ip: bool, udp_mode: &str) {
     let primary = primary_group(doc, m.trimmed("primary_proxy_group"));
+    default(doc, "rules", Value::Array(Vec::new()));
+    let (targets, devices) = landing(doc, cfg, &primary).unwrap_or_default();
     let mut rules = match doc.get_mut("rules").map(Value::take) {
         Some(Value::Array(a)) => a,
         _ => Vec::new(),
@@ -769,6 +884,8 @@ fn rules(doc: &mut Obj, cfg: &uci::Config, m: &Section, leak: bool, fake_ip: boo
     if leak && !rules.iter().any(|r| r == "DST-PORT,853,REJECT") {
         prefix.push("DST-PORT,853,REJECT".into());
     }
+    // 家宽的网站最优先；整机走家宽的设备排在自定义规则后面，方便单独例外
+    prefix.extend(targets);
     for s in cfg.each("addtype") {
         let (t, addr, pg) = (s.trimmed("type"), s.trimmed("ipaaddr"), s.trimmed("pgroup"));
         if !t.is_empty() && !addr.is_empty() && !pg.is_empty() {
@@ -776,6 +893,7 @@ fn rules(doc: &mut Obj, cfg: &uci::Config, m: &Section, leak: bool, fake_ip: boo
             prefix.push(format!("{t},{addr},{pg}{}", if s.b("res", false) { ",no-resolve" } else { "" }));
         }
     }
+    prefix.extend(devices);
     if !prefix.is_empty() {
         let seen: HashSet<&str> = prefix.iter().map(String::as_str).collect();
         rules.retain(|r| !r.as_str().is_some_and(|r| seen.contains(r)));

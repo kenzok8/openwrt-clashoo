@@ -1499,3 +1499,78 @@ msgstr "自动更新大陆直连 IP 段与 GeoIP / GeoSite 数据库。"
 
 msgid "New panel is downloading and will switch when ready"
 msgstr "新面板正在下载，完成后自动切换"
+
+msgid "Home Broadband Exit"
+msgstr "家宽落地"
+
+msgid "The core did not accept the new settings"
+msgstr "内核没有接受新设置"
+
+msgid "Not recognized. Paste address:port:username:password, or a socks5://, http:// or ss:// link."
+msgstr "没认出来。请粘贴 地址:端口:用户名:密码，或 socks5://、http://、ss:// 链接。"
+
+msgid "Front proxy group"
+msgstr "前置策略组"
+
+msgid "Main proxy group"
+msgstr "主策略组"
+
+msgid "Paste home node info"
+msgstr "粘贴家宽节点信息"
+
+msgid "Remove node"
+msgstr "删除节点"
+
+msgid "Address, account and protocol are detected automatically"
+msgstr "自动识别地址、账号和协议"
+
+msgid "Home node"
+msgstr "家宽节点"
+
+msgid "Replace"
+msgstr "更换"
+
+msgid "IP seen by websites"
+msgstr "网站看到的 IP"
+
+msgid "Test again"
+msgstr "重测"
+
+msgid "Test"
+msgstr "测试"
+
+msgid "Via proxy first"
+msgstr "先走机场"
+
+msgid "+ Website or device IP"
+msgstr "＋ 网站或设备 IP"
+
+msgid "Enter a domain such as claude.ai, or a device IP such as 192.168.1.50."
+msgstr "请填域名（如 claude.ai）或设备 IP（如 192.168.1.50）。"
+
+msgid "Uses home exit"
+msgstr "走家宽"
+
+msgid "Saved. Takes effect when Clashoo starts."
+msgstr "已保存，启动 Clashoo 后生效"
+
+msgid "Cannot reach the home node. These sites are blocked and will not switch to another exit."
+msgstr "家宽连不上，相关访问已停止，不会改走机场"
+
+msgid "Connected, but no website or device uses it yet"
+msgstr "已接通，还没有网站或设备走家宽"
+
+msgid "Connected"
+msgstr "已接通"
+
+msgid "Try %s"
+msgstr "改用 %s"
+
+msgid "Testing…"
+msgstr "正在测试…"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Operation failed: "
+msgstr "操作失败："

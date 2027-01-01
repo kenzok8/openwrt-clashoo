@@ -5,6 +5,7 @@
 'require ui';
 'require rpc';
 'require tools.clashoo as clashoo';
+'require view.clashoo.landing as landing';
 
 function getThemeClass() {
   var h = document.documentElement;
@@ -1475,6 +1476,12 @@ return view.extend({
       if (isSmartCore) makeSectionCollapsible(node, _("Smart Policy Settings"), true);
       makeSectionCollapsible(node, _("Proxy Authentication"), false);
       makeSectionCollapsible(node, _("Custom Routing Rules"), false);
+      if (!isSingboxCore) {
+        var rulesSection = findCbiSection(node, _("Custom Routing Rules"));
+        var landingCard = landing.render(clearClashooDirty);
+        if (rulesSection) rulesSection.parentNode.insertBefore(landingCard, rulesSection);
+        else node.appendChild(landingCard);
+      }
 
       container.appendChild(E('div', { 'class': 'cl-save-bar' }, [
         E('button', { 'class': 'btn cbi-button', click: function () {

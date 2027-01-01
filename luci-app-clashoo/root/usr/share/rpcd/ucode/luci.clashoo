@@ -2941,6 +2941,29 @@ return { running, last_line, fail_detail };
 }
 },
 
+/* ── 家宽落地：测试在后台跑，避免卡住 rpcd ── */
+landing_test: {
+call: function() {
+system('sh /usr/share/clashoo/net/landing_test.sh >/dev/null 2>&1 </dev/null &');
+return { success: true };
+}
+},
+
+landing_status: {
+call: function() {
+let lock = stat('/tmp/clashoo/landing_test.lock');
+if (lock && lock.mtime + 60 < now_epoch_sec()) {
+	rmdir('/tmp/clashoo/landing_test.lock');
+	lock = null;
+}
+let result = null;
+try { result = json(readfile('/tmp/clashoo/landing_test.json') || ''); } catch (e) {}
+let key = trim(shell_read("uci -q show clashoo.landing | grep -v '\\.\\(match\\|enabled\\)=' | md5sum | cut -c1-32") || '');
+if (type(result) != 'object' || result.key != key) result = null;
+return { testing: !!lock, result: result };
+}
+},
+
 /* ── 简易代理面板：代理 clash API（前端不直接碰 9090 / secret）── */
 proxies_list: {
 call: function() {

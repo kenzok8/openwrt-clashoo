@@ -1336,3 +1336,78 @@ msgstr ""
 
 msgid "New panel is downloading and will switch when ready"
 msgstr ""
+
+msgid "Home Broadband Exit"
+msgstr ""
+
+msgid "The core did not accept the new settings"
+msgstr ""
+
+msgid "Not recognized. Paste address:port:username:password, or a socks5://, http:// or ss:// link."
+msgstr ""
+
+msgid "Front proxy group"
+msgstr ""
+
+msgid "Main proxy group"
+msgstr ""
+
+msgid "Paste home node info"
+msgstr ""
+
+msgid "Remove node"
+msgstr ""
+
+msgid "Address, account and protocol are detected automatically"
+msgstr ""
+
+msgid "Home node"
+msgstr ""
+
+msgid "Replace"
+msgstr ""
+
+msgid "IP seen by websites"
+msgstr ""
+
+msgid "Test again"
+msgstr ""
+
+msgid "Test"
+msgstr ""
+
+msgid "Via proxy first"
+msgstr ""
+
+msgid "+ Website or device IP"
+msgstr ""
+
+msgid "Enter a domain such as claude.ai, or a device IP such as 192.168.1.50."
+msgstr ""
+
+msgid "Uses home exit"
+msgstr ""
+
+msgid "Saved. Takes effect when Clashoo starts."
+msgstr ""
+
+msgid "Cannot reach the home node. These sites are blocked and will not switch to another exit."
+msgstr ""
+
+msgid "Connected, but no website or device uses it yet"
+msgstr ""
+
+msgid "Connected"
+msgstr ""
+
+msgid "Try %s"
+msgstr ""
+
+msgid "Testing…"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Operation failed: "
+msgstr ""
