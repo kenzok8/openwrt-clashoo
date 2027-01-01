@@ -1533,11 +1533,11 @@ msgstr "测试"
 msgid "Front proxy"
 msgstr "前置代理"
 
-msgid "+ Website or device IP"
-msgstr "＋ 网站或设备 IP"
+msgid "+ Website"
+msgstr "＋ 网站"
 
-msgid "Enter a domain such as claude.ai, or a device IP such as 192.168.1.50."
-msgstr "请填域名（如 claude.ai）或设备 IP（如 192.168.1.50）。"
+msgid "Enter a website domain, such as claude.ai."
+msgstr "请填网站域名，例如 claude.ai。"
 
 msgid "Uses home exit"
 msgstr "走家宽"
@@ -1548,7 +1548,7 @@ msgstr "已保存，启动 Clashoo 后生效"
 msgid "Cannot reach the home node. These sites are blocked and will not switch to another exit."
 msgstr "家宽连不上，相关访问已停止，不会改走其他出口"
 
-msgid "Connected, but no website or device uses it yet"
+msgid "Connected, but no website uses it yet"
 msgstr "已接通，下面还没有选谁走家宽"
 
 msgid "Connected"

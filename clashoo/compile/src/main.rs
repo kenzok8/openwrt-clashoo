@@ -761,8 +761,9 @@ fn rule_set_name(r: &str) -> Option<String> {
     starts_ci(r, "RULE-SET,").then(|| r[9..].split(',').next().unwrap().to_ascii_lowercase())
 }
 
-/// 家宽落地的匹配项：内网地址当作设备（来源），公网地址和域名当作目标
-fn landing_matcher(v: &str) -> Option<(bool, bool, String)> {
+/// 家宽落地的匹配项：域名或公网地址；内网地址不收，按设备走家宽还要防火墙配合。
+/// 返回（是否地址，规则）
+fn landing_matcher(v: &str) -> Option<(bool, String)> {
     let v = v.trim();
     if v.is_empty() || v.contains(|c: char| c.is_ascii_whitespace() || ",()".contains(c)) {
         return None;
@@ -770,7 +771,7 @@ fn landing_matcher(v: &str) -> Option<(bool, bool, String)> {
     let mut parts = v.split('/');
     let host = parts.next()?;
     let Ok(ip) = host.parse::<IpAddr>() else {
-        return (!v.contains(['/', ':'])).then(|| (false, false, format!("DOMAIN-SUFFIX,{v}")));
+        return (!v.contains(['/', ':'])).then(|| (false, format!("DOMAIN-SUFFIX,{v}")));
     };
     let bits = if ip.is_ipv4() { 32 } else { 128 };
     let len = match parts.next() {
@@ -781,11 +782,11 @@ fn landing_matcher(v: &str) -> Option<(bool, bool, String)> {
     if len > bits || parts.next().is_some() {
         return None;
     }
-    let device = match ip {
+    let lan = match ip {
         IpAddr::V4(a) => a.is_private(),
         IpAddr::V6(a) => a.segments()[0] & 0xfe00 == 0xfc00 || a.segments()[0] & 0xffc0 == 0xfe80,
     };
-    Some((device, !device, format!("{},{host}/{len}", if device { "SRC-IP-CIDR" } else { "IP-CIDR" })))
+    (!lan).then(|| (true, format!("IP-CIDR,{host}/{len}")))
 }
 
 #[derive(Default)]
@@ -793,7 +794,6 @@ struct Landing {
     target: String,
     groups: HashSet<String>,
     targets: Vec<String>,
-    devices: Vec<String>,
 }
 
 /// 家宽落地：指定流量先走前置策略组，再从家宽节点出去；连不上就报错，不会改走别的出口。
@@ -870,13 +870,12 @@ fn landing(doc: &mut Obj, cfg: &uci::Config, primary: &str) -> Option<Landing> {
     }
 
     let groups = sec.list("group").unwrap_or_default().into_iter().filter(|g| used.contains(g)).collect();
-    let (mut targets, mut devices) = (Vec::new(), Vec::new());
-    for (device, ip, rule) in sec.list("match").unwrap_or_default().iter().filter_map(|v| landing_matcher(v)) {
-        let dst = if device { &mut devices } else { &mut targets };
-        dst.push(format!("AND,((NETWORK,UDP),({rule})),REJECT"));
-        dst.push(format!("{rule},{target}{}", if ip { ",no-resolve" } else { "" }));
+    let mut targets = Vec::new();
+    for (ip, rule) in sec.list("match").unwrap_or_default().iter().filter_map(|v| landing_matcher(v)) {
+        targets.push(format!("AND,((NETWORK,UDP),({rule})),REJECT"));
+        targets.push(format!("{rule},{target}{}", if ip { ",no-resolve" } else { "" }));
     }
-    Some(Landing { target, groups, targets, devices })
+    Some(Landing { target, groups, targets })
 }
 
 /// 原本交给这些策略组的规则改走家宽；UDP 先拒绝，否则会落到后面的规则从别处出去
@@ -928,7 +927,7 @@ fn rules(doc: &mut Obj, cfg: &uci::Config, m: &Section, leak: bool, fake_ip: boo
     if leak && !rules.iter().any(|r| r == "DST-PORT,853,REJECT") {
         prefix.push("DST-PORT,853,REJECT".into());
     }
-    // 家宽的网站最优先；整机走家宽的设备排在自定义规则后面，方便单独例外
+    // 家宽的网站最优先
     prefix.extend_from_slice(&home.targets);
     for s in cfg.each("addtype") {
         let (t, addr, pg) = (s.trimmed("type"), s.trimmed("ipaaddr"), s.trimmed("pgroup"));
@@ -937,7 +936,6 @@ fn rules(doc: &mut Obj, cfg: &uci::Config, m: &Section, leak: bool, fake_ip: boo
             prefix.push(format!("{t},{addr},{pg}{}", if s.b("res", false) { ",no-resolve" } else { "" }));
         }
     }
-    prefix.extend_from_slice(&home.devices);
     if !prefix.is_empty() {
         let seen: HashSet<&str> = prefix.iter().map(String::as_str).collect();
         rules.retain(|r| !r.as_str().is_some_and(|r| seen.contains(r)));

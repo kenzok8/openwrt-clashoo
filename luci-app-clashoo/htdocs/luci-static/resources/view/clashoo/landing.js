@@ -205,14 +205,17 @@ function unsupported(text) {
   return /^(ssr|vmess|vless|trojan|hysteria2?|hy2|tuic|anytls|snell|wireguard|wg)$/.test(scheme) ? scheme : '';
 }
 
-/* 网站可以直接贴网址；IP 或网段原样保留 */
+/* 内网地址是设备，第一版不支持整台设备走家宽 */
+function isLan(s) { return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(s) || /^(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/.test(s); }
+
+/* 网站可以直接贴网址；公网 IP 或网段原样保留 */
 function parseMatch(text) {
   var v = String(text || '').trim().toLowerCase();
   var net = /^([0-9a-f.:]+)(?:\/(\d{1,3}))?$/.exec(v);
   if (net && (isIPv4(net[1]) || isIPv6(net[1])))
-    return net[2] == null || +net[2] <= (isIPv4(net[1]) ? 32 : 128) ? v : null;
+    return !isLan(net[1]) && (net[2] == null || +net[2] <= (isIPv4(net[1]) ? 32 : 128)) ? v : null;
   v = v.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[\/?#].*$/, '').replace(/^[^@]*@/, '').replace(/:\d+$/, '').replace(/^(\*\.|\+\.|\.)+/, '').replace(/\.$/, '');
-  if (isIPv4(v)) return v;
+  if (isIPv4(v)) return isLan(v) ? null : v;
   return v.indexOf('.') > 0 && isDomain(v) ? v : null;
 }
 
@@ -413,13 +416,13 @@ return baseclass.extend({
 
     function drawFoot() {
       foot.style.display = get('server') ? '' : 'none';
-      var add = E('input', { 'class': 'ldg-add', 'type': 'text', 'autocomplete': 'off', 'spellcheck': 'false', 'placeholder': _("+ Website or device IP"), 'aria-label': _("+ Website or device IP"),
+      var add = E('input', { 'class': 'ldg-add', 'type': 'text', 'autocomplete': 'off', 'spellcheck': 'false', 'placeholder': _("+ Website"), 'aria-label': _("+ Website"),
         'keydown': function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); commit(true); } },
         'blur': function () { commit(false); } });
       function commit(refocus) {
         if (!add.value.trim()) return;
         var v = parseMatch(add.value);
-        if (!v) { error.textContent = _("Enter a domain such as claude.ai, or a device IP such as 192.168.1.50."); return; }
+        if (!v) { error.textContent = _("Enter a website domain, such as claude.ai."); return; }
         error.textContent = ''; add.value = '';
         if (matches().indexOf(v) < 0) setUsers('match', matches().concat(v));
         if (refocus) { var i = foot.querySelector('.ldg-add'); if (i) i.focus(); }
@@ -453,7 +456,7 @@ return baseclass.extend({
       else if (!st.result) text = _("Not tested yet");
       else if (st.result.reason === 'core') { text = _("Cannot test: the core has not opened the test port"); cls = 'err'; }
       else if (state === 'err') { text = _("Cannot reach the home node. These sites are blocked and will not switch to another exit."); cls = 'err'; }
-      else if (state === 'ok' && !matches().length && !picked().length) text = _("Connected, but no website or device uses it yet");
+      else if (state === 'ok' && !matches().length && !picked().length) text = _("Connected, but no website uses it yet");
       else if (state === 'ok') { text = _("Connected"); cls = 'ok'; }
       status.textContent = text; status.className = 'ldg-st ' + cls;
     }

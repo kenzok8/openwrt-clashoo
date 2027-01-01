@@ -298,7 +298,7 @@ function strip_geo_strings_in_dns(dns_obj, drop_mmdb, drop_geosite) {
 	}
 }
 
-// 家宽落地的匹配项：内网地址当作设备（来源），公网地址和域名当作目标
+// 家宽落地的匹配项：域名或公网地址；内网地址不收，按设备走家宽还要防火墙配合
 function landing_matcher(v) {
 	v = trim(v || '');
 	if (!length(v) || match(v, /[,()[:space:]]/)) return null;
@@ -309,10 +309,10 @@ function landing_matcher(v) {
 		if (length(parts) > 2 || !match(parts[1], /^[0-9]{1,3}$/) || +parts[1] > bits) return null;
 		len = +parts[1];
 	}
-	let device = bits == 32
+	let lan = bits == 32
 		? (ip[0] == 10 || (ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31) || (ip[0] == 192 && ip[1] == 168))
 		: ((ip[0] & 0xfe) == 0xfc || (ip[0] == 0xfe && (ip[1] & 0xc0) == 0x80));
-	return { device: device, rule: (device ? 'SRC-IP-CIDR,' : 'IP-CIDR,') + parts[0] + '/' + len, ip: !device };
+	return lan ? null : { rule: 'IP-CIDR,' + parts[0] + '/' + len, ip: true };
 }
 
 // 家宽落地：指定流量先走前置策略组，再从家宽节点出去；连不上就报错，不会改走别的出口
@@ -353,15 +353,14 @@ function add_landing(doc, primary) {
 		push(doc.listeners, { name: 'clashoo-landing-test', type: 'mixed', listen: '127.0.0.1', port: LANDING_TEST_PORT, users: [], proxy: target });
 	}
 
-	let out = { target: target, groups: {}, targets: [], devices: [] };
+	let out = { target: target, groups: {}, targets: [] };
 	for (let g in (type(sec.group) == 'array' ? sec.group : [sec.group]))
 		if (length(g || '') && used[g]) out.groups[g] = true;
 	for (let v in (type(sec.match) == 'array' ? sec.match : [sec.match])) {
 		let m = landing_matcher(v);
 		if (!m) continue;
-		let dst = m.device ? out.devices : out.targets;
-		push(dst, 'AND,((NETWORK,UDP),(' + m.rule + ')),REJECT');
-		push(dst, m.rule + ',' + target + (m.ip ? ',no-resolve' : ''));
+		push(out.targets, 'AND,((NETWORK,UDP),(' + m.rule + ')),REJECT');
+		push(out.targets, m.rule + ',' + target + (m.ip ? ',no-resolve' : ''));
 	}
 	return out;
 }
@@ -885,7 +884,7 @@ uci.foreach('clashoo', 'addtype', function(sec) {
 });
 // 家宽的网站最优先；整机走家宽的设备排在自定义规则后面，方便单独例外
 let landing = add_landing(doc, primary_group);
-if (landing) custom_rules = [...landing.targets, ...custom_rules, ...landing.devices];
+if (landing) custom_rules = [...landing.targets, ...custom_rules];
 
 let prefix_rules = [];
 if (leak_protect) {

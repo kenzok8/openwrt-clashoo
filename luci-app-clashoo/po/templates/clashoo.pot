@@ -1370,10 +1370,10 @@ msgstr ""
 msgid "Front proxy"
 msgstr ""
 
-msgid "+ Website or device IP"
+msgid "+ Website"
 msgstr ""
 
-msgid "Enter a domain such as claude.ai, or a device IP such as 192.168.1.50."
+msgid "Enter a website domain, such as claude.ai."
 msgstr ""
 
 msgid "Uses home exit"
@@ -1385,7 +1385,7 @@ msgstr ""
 msgid "Cannot reach the home node. These sites are blocked and will not switch to another exit."
 msgstr ""
 
-msgid "Connected, but no website or device uses it yet"
+msgid "Connected, but no website uses it yet"
 msgstr ""
 
 msgid "Connected"
