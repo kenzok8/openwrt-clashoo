@@ -77,3 +77,7 @@ scripts/compose_screenshots.py
 
 # ── 文档站构建产物 ──
 /.build/
+
+# ── CI 编译后放入的 Rust 转换程序 ──
+/clashoo/files/usr/share/clashoo/runtime/clashoo-compile
+/clashoo/compile/target/

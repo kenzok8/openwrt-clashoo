@@ -49,6 +49,22 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # mips 在 Rust 官方没有现成标准库，不带这个程序，运行时用 ucode 版
+      - name: Build config compiler
+        run: |
+          case "${{ matrix.arch }}" in
+            x86_64)     T=x86_64-unknown-linux-musl ;;
+            i386_*)     T=i686-unknown-linux-musl ;;
+            aarch64_*)  T=aarch64-unknown-linux-musl ;;
+            arm_*)      T=armv7-unknown-linux-musleabihf ;;
+            *)          exit 0 ;;
+          esac
+          rustup target add "$T"
+          export "CARGO_TARGET_$(echo "$T" | tr 'a-z-' 'A-Z_')_LINKER=rust-lld"
+          cargo build --release --locked --target "$T" --manifest-path clashoo/compile/Cargo.toml
+          install -m 755 "clashoo/compile/target/$T/release/clashoo-compile" clashoo/files/usr/share/clashoo/runtime/
+          rm -rf clashoo/compile/target
+
       - name: Build packages
         uses: kenzok8/gh-action-sdk@44f98c51d04aebd1aa79fe4f603559c1ec2085da
         env:
