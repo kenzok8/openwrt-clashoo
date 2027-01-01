@@ -1355,9 +1355,6 @@ msgstr ""
 msgid "Remove node"
 msgstr ""
 
-msgid "Address, account and protocol are detected automatically"
-msgstr ""
-
 msgid "Home node"
 msgstr ""
 
@@ -1416,4 +1413,13 @@ msgid "Default proxy group"
 msgstr ""
 
 msgid "+ Policy group"
+msgstr ""
+
+msgid "address:port:username:password"
+msgstr ""
+
+msgid "Or paste a socks5://, http:// or ss:// link"
+msgstr ""
+
+msgid "%s nodes are not supported yet. Use SOCKS5, HTTP or SS."
 msgstr ""

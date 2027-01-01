@@ -163,6 +163,15 @@ function parseNode(text) {
   return { type: 'socks5', guess: true, server: parts[0], port: parts[1], username: parts[2] || '', password: parts.slice(3).join(':') };
 }
 
+/* 认得出但用不了的链接，返回协议名 */
+function unsupported(text) {
+  var m = /(?:^|\s)([a-z][a-z0-9+.-]*):\/\/(\S+)/i.exec(String(text || ''));
+  if (!m) return '';
+  var scheme = m[1].toLowerCase();
+  if (scheme === 'ss') return /[?&]plugin=/.test(m[2]) ? 'SS + plugin' : '';
+  return /^(ssr|vmess|vless|trojan|hysteria2?|hy2|tuic|anytls|snell|wireguard|wg)$/.test(scheme) ? scheme : '';
+}
+
 /* 网站可以直接贴网址；IP 或网段原样保留 */
 function parseMatch(text) {
   var v = String(text || '').trim().toLowerCase();
@@ -177,6 +186,7 @@ function parseMatch(text) {
 return baseclass.extend({
   parseNode: parseNode,
   parseMatch: parseMatch,
+  unsupported: unsupported,
 
   render: function (clearDirty) {
     var get = function (k) { return uci.get('clashoo', 'landing', k); };
@@ -255,7 +265,8 @@ return baseclass.extend({
     function usePasted(text) {
       var node = parseNode(text);
       if (!node) {
-        error.textContent = _("Not recognized. Paste address:port:username:password, or a socks5://, http:// or ss:// link.");
+        var other = unsupported(text);
+        error.textContent = other ? _("%s nodes are not supported yet. Use SOCKS5, HTTP or SS.").format(other) : _("Not recognized. Paste address:port:username:password, or a socks5://, http:// or ss:// link.");
         return;
       }
       error.textContent = '';
@@ -310,7 +321,7 @@ return baseclass.extend({
 
       var middle;
       if (!has || st.editing) {
-        var input = E('input', { 'class': 'ldg-in', 'type': 'text', 'autocomplete': 'off', 'spellcheck': 'false', 'aria-label': _("Paste home node info"), 'placeholder': _("Paste home node info"),
+        var input = E('input', { 'class': 'ldg-in', 'type': 'text', 'autocomplete': 'off', 'spellcheck': 'false', 'aria-label': _("Paste home node info"), 'placeholder': _("address:port:username:password"),
           'paste': function (ev) {
             var t = ev.clipboardData && ev.clipboardData.getData('text');
             if (!t) return;
@@ -324,7 +335,7 @@ return baseclass.extend({
               st.editing = false; st.result = null; error.textContent = '';
               run(function () { set(values); return apply(); });
             })])
-          : E('em', {}, _("Address, account and protocol are detected automatically"))];
+          : E('em', {}, _("Or paste a socks5://, http:// or ss:// link"))];
       } else {
         middle = [
           E('small', {}, _("Home node") + ' · ' + (PROTOCOLS[get('type')] || '')),

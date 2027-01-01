@@ -1518,9 +1518,6 @@ msgstr "粘贴家宽节点信息"
 msgid "Remove node"
 msgstr "删除节点"
 
-msgid "Address, account and protocol are detected automatically"
-msgstr "自动识别地址、账号和协议"
-
 msgid "Home node"
 msgstr "家宽节点"
 
@@ -1580,3 +1577,12 @@ msgstr "默认策略组"
 
 msgid "+ Policy group"
 msgstr "＋ 策略组"
+
+msgid "address:port:username:password"
+msgstr "地址:端口:账号:密码"
+
+msgid "Or paste a socks5://, http:// or ss:// link"
+msgstr "也可以粘贴 socks5://、http://、ss:// 链接"
+
+msgid "%s nodes are not supported yet. Use SOCKS5, HTTP or SS."
+msgstr "暂不支持 %s 节点，请换成 SOCKS5、HTTP 或 SS"
