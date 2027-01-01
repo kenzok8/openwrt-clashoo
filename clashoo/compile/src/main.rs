@@ -788,9 +788,16 @@ fn landing_matcher(v: &str) -> Option<(bool, bool, String)> {
     Some((device, !device, format!("{},{host}/{len}", if device { "SRC-IP-CIDR" } else { "IP-CIDR" })))
 }
 
+#[derive(Default)]
+struct Landing {
+    target: String,
+    groups: HashSet<String>,
+    targets: Vec<String>,
+    devices: Vec<String>,
+}
+
 /// 家宽落地：指定流量先走前置策略组，再从家宽节点出去；连不上就报错，不会改走别的出口。
-/// 返回目标规则和设备规则。
-fn landing(doc: &mut Obj, cfg: &uci::Config, primary: &str) -> Option<(Vec<String>, Vec<String>)> {
+fn landing(doc: &mut Obj, cfg: &uci::Config, primary: &str) -> Option<Landing> {
     let sec = cfg.named("landing").filter(|s| s.b("enabled", false))?;
     let (kind, server, port) = (sec.trimmed("type"), sec.trimmed("server"), sec.trimmed("port"));
     if !["socks5", "http", "ss"].contains(&kind)
@@ -862,19 +869,50 @@ fn landing(doc: &mut Obj, cfg: &uci::Config, primary: &str) -> Option<(Vec<Strin
         }));
     }
 
+    let groups = sec.list("group").unwrap_or_default().into_iter().filter(|g| used.contains(g)).collect();
     let (mut targets, mut devices) = (Vec::new(), Vec::new());
     for (device, ip, rule) in sec.list("match").unwrap_or_default().iter().filter_map(|v| landing_matcher(v)) {
         let dst = if device { &mut devices } else { &mut targets };
         dst.push(format!("AND,((NETWORK,UDP),({rule})),REJECT"));
         dst.push(format!("{rule},{target}{}", if ip { ",no-resolve" } else { "" }));
     }
-    Some((targets, devices))
+    Some(Landing { target, groups, targets, devices })
+}
+
+/// 原本交给这些策略组的规则改走家宽；UDP 先拒绝，否则会落到后面的规则从别处出去
+fn landing_rules(rules: Vec<Value>, l: &Landing) -> Vec<Value> {
+    let mut out = Vec::with_capacity(rules.len());
+    for v in rules {
+        let Some(r) = v.as_str() else {
+            out.push(v);
+            continue;
+        };
+        let parts: Vec<&str> = r.split(',').collect();
+        let mut i = parts.len() - 1;
+        while i > 0 && ["no-resolve", "src"].iter().any(|p| parts[i].trim().eq_ignore_ascii_case(p)) {
+            i -= 1;
+        }
+        if i < 1 || !l.groups.contains(parts[i].trim()) || parts[0].trim().eq_ignore_ascii_case("SUB-RULE") {
+            out.push(v);
+            continue;
+        }
+        let tail: String = parts[i + 1..].iter().map(|p| format!(",{p}")).collect();
+        let head = parts[..i].join(",");
+        let head = head.trim();
+        out.push(if head.eq_ignore_ascii_case("MATCH") {
+            "NETWORK,UDP,REJECT".into()
+        } else {
+            format!("AND,((NETWORK,UDP),({head}{tail})),REJECT").into()
+        });
+        out.push(format!("{head},{}{tail}", l.target).into());
+    }
+    out
 }
 
 fn rules(doc: &mut Obj, cfg: &uci::Config, m: &Section, leak: bool, fake_ip: bool, udp_mode: &str) {
     let primary = primary_group(doc, m.trimmed("primary_proxy_group"));
     default(doc, "rules", Value::Array(Vec::new()));
-    let (targets, devices) = landing(doc, cfg, &primary).unwrap_or_default();
+    let home = landing(doc, cfg, &primary).unwrap_or_default();
     let mut rules = match doc.get_mut("rules").map(Value::take) {
         Some(Value::Array(a)) => a,
         _ => Vec::new(),
@@ -885,7 +923,7 @@ fn rules(doc: &mut Obj, cfg: &uci::Config, m: &Section, leak: bool, fake_ip: boo
         prefix.push("DST-PORT,853,REJECT".into());
     }
     // 家宽的网站最优先；整机走家宽的设备排在自定义规则后面，方便单独例外
-    prefix.extend(targets);
+    prefix.extend_from_slice(&home.targets);
     for s in cfg.each("addtype") {
         let (t, addr, pg) = (s.trimmed("type"), s.trimmed("ipaaddr"), s.trimmed("pgroup"));
         if !t.is_empty() && !addr.is_empty() && !pg.is_empty() {
@@ -893,7 +931,7 @@ fn rules(doc: &mut Obj, cfg: &uci::Config, m: &Section, leak: bool, fake_ip: boo
             prefix.push(format!("{t},{addr},{pg}{}", if s.b("res", false) { ",no-resolve" } else { "" }));
         }
     }
-    prefix.extend(devices);
+    prefix.extend_from_slice(&home.devices);
     if !prefix.is_empty() {
         let seen: HashSet<&str> = prefix.iter().map(String::as_str).collect();
         rules.retain(|r| !r.as_str().is_some_and(|r| seen.contains(r)));
@@ -940,6 +978,15 @@ fn rules(doc: &mut Obj, cfg: &uci::Config, m: &Section, leak: bool, fake_ip: boo
 
     if env::var("CLASHOO_RELOAD_CANDIDATE").as_deref() != Ok("1") {
         bootstrap(doc, &mut rules);
+    }
+    // 放在地理数据检查之后：改写后的规则带着 GEOSITE 等条件，那里认不出来
+    if !home.groups.is_empty() {
+        rules = landing_rules(rules, &home);
+        for v in doc.get_mut("sub-rules").and_then(Value::as_object_mut).into_iter().flat_map(Map::values_mut) {
+            if let Value::Array(a) = v {
+                *a = landing_rules(std::mem::take(a), &home);
+            }
+        }
     }
     set(doc, "rules", rules);
 }

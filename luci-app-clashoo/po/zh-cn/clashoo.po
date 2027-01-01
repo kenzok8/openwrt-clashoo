@@ -1512,9 +1512,6 @@ msgstr "没认出来。请粘贴 地址:端口:用户名:密码，或 socks5://�
 msgid "Front proxy group"
 msgstr "前置策略组"
 
-msgid "Main proxy group"
-msgstr "主策略组"
-
 msgid "Paste home node info"
 msgstr "粘贴家宽节点信息"
 
@@ -1558,7 +1555,7 @@ msgid "Cannot reach the home node. These sites are blocked and will not switch t
 msgstr "家宽连不上，相关访问已停止，不会改走机场"
 
 msgid "Connected, but no website or device uses it yet"
-msgstr "已接通，还没有网站或设备走家宽"
+msgstr "已接通，下面还没有选谁走家宽"
 
 msgid "Connected"
 msgstr "已接通"
@@ -1574,3 +1571,12 @@ msgstr "取消"
 
 msgid "Operation failed: "
 msgstr "操作失败："
+
+msgid "Default: %s"
+msgstr "默认：%s"
+
+msgid "Default proxy group"
+msgstr "默认策略组"
+
+msgid "+ Policy group"
+msgstr "＋ 策略组"

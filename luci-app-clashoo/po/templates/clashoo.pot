@@ -1349,9 +1349,6 @@ msgstr ""
 msgid "Front proxy group"
 msgstr ""
 
-msgid "Main proxy group"
-msgstr ""
-
 msgid "Paste home node info"
 msgstr ""
 
@@ -1410,4 +1407,13 @@ msgid "Cancel"
 msgstr ""
 
 msgid "Operation failed: "
+msgstr ""
+
+msgid "Default: %s"
+msgstr ""
+
+msgid "Default proxy group"
+msgstr ""
+
+msgid "+ Policy group"
 msgstr ""

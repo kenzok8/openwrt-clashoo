@@ -12,7 +12,7 @@ trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 trap 'exit 1' INT TERM
 
 # 设置改过之后旧结果作废
-key="$(uci -q show clashoo.landing | grep -v '\.\(match\|enabled\)=' | md5sum | cut -c1-32)"
+key="$(uci -q show clashoo.landing | grep -v '\.\(match\|group\|enabled\)=' | md5sum | cut -c1-32)"
 
 finish() {
 	printf '{"ok":%s,"reason":"%s","ip":"%s","ms":%s,"key":"%s","ts":%s}\n' \

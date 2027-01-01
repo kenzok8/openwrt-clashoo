@@ -353,13 +353,33 @@ function add_landing(doc, primary) {
 		push(doc.listeners, { name: 'clashoo-landing-test', type: 'mixed', listen: '127.0.0.1', port: LANDING_TEST_PORT, users: [], proxy: target });
 	}
 
-	let out = { targets: [], devices: [] };
+	let out = { target: target, groups: {}, targets: [], devices: [] };
+	for (let g in (type(sec.group) == 'array' ? sec.group : [sec.group]))
+		if (length(g || '') && used[g]) out.groups[g] = true;
 	for (let v in (type(sec.match) == 'array' ? sec.match : [sec.match])) {
 		let m = landing_matcher(v);
 		if (!m) continue;
 		let dst = m.device ? out.devices : out.targets;
 		push(dst, 'AND,((NETWORK,UDP),(' + m.rule + ')),REJECT');
 		push(dst, m.rule + ',' + target + (m.ip ? ',no-resolve' : ''));
+	}
+	return out;
+}
+
+// 原本交给这些策略组的规则改走家宽；UDP 先拒绝，否则会落到后面的规则从别处出去
+function landing_rules(rules, landing) {
+	let out = [];
+	for (let r in rules) {
+		let parts = type(r) == 'string' ? split(r, ',') : [], i = length(parts) - 1;
+		while (i > 0 && lc(trim(parts[i])) in ['no-resolve', 'src']) i--;
+		if (i < 1 || !landing.groups[trim(parts[i])] || uc(trim(parts[0])) == 'SUB-RULE') {
+			push(out, r);
+			continue;
+		}
+		let tail = i + 1 < length(parts) ? ',' + join(',', slice(parts, i + 1)) : '';
+		let head = trim(join(',', slice(parts, 0, i)));
+		push(out, uc(head) == 'MATCH' ? 'NETWORK,UDP,REJECT' : 'AND,((NETWORK,UDP),(' + head + tail + ')),REJECT');
+		push(out, head + ',' + landing.target + tail);
 	}
 	return out;
 }
@@ -967,6 +987,14 @@ if (!reload_candidate) {
 		doc.rules = filtered_rules;
 		writefile(bootstrap_flag_file, sprintf("%d %d %d\n", needs_mmdb ? 1 : 0, needs_geosite ? 1 : 0, needs_asn ? 1 : 0));
 	}
+}
+
+// 放在地理数据检查之后：改写后的规则带着 GEOSITE 等条件，那里认不出来
+if (landing && length(landing.groups)) {
+	doc.rules = landing_rules(doc.rules, landing);
+	if (type(doc['sub-rules']) == 'object')
+		for (let k in keys(doc['sub-rules']))
+			if (type(doc['sub-rules'][k]) == 'array') doc['sub-rules'][k] = landing_rules(doc['sub-rules'][k], landing);
 }
 
 // 12. Atomic write JSON (valid YAML 1.2, natively parsed 2x faster by mihomo)
