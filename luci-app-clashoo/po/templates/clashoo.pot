@@ -1373,7 +1373,7 @@ msgstr ""
 msgid "Test"
 msgstr ""
 
-msgid "Via proxy first"
+msgid "Front proxy"
 msgstr ""
 
 msgid "+ Website or device IP"

@@ -1536,8 +1536,8 @@ msgstr "重测"
 msgid "Test"
 msgstr "测试"
 
-msgid "Via proxy first"
-msgstr "先走机场"
+msgid "Front proxy"
+msgstr "前置代理"
 
 msgid "+ Website or device IP"
 msgstr "＋ 网站或设备 IP"
@@ -1552,7 +1552,7 @@ msgid "Saved. Takes effect when Clashoo starts."
 msgstr "已保存，启动 Clashoo 后生效"
 
 msgid "Cannot reach the home node. These sites are blocked and will not switch to another exit."
-msgstr "家宽连不上，相关访问已停止，不会改走机场"
+msgstr "家宽连不上，相关访问已停止，不会改走其他出口"
 
 msgid "Connected, but no website or device uses it yet"
 msgstr "已接通，下面还没有选谁走家宽"

@@ -336,7 +336,7 @@ return baseclass.extend({
       if (has && enabled() && st.running && !st.busy && !st.editing)
         end.push(E('span', {}, [state === 'ok' && r.ms ? E('em', {}, r.ms + ' ms · ') : '', link(r ? _("Test again") : _("Test"), function () { run(test); })]));
 
-      route.replaceChildren(step('air', [E('small', {}, _("Via proxy first")), sel]), step('home', middle), step('web', end));
+      route.replaceChildren(step('air', [E('small', {}, _("Front proxy")), sel]), step('home', middle), step('web', end));
       return state;
     }
 
