@@ -378,7 +378,14 @@ function landing_rules(rules, landing) {
 		}
 		let tail = i + 1 < length(parts) ? ',' + join(',', slice(parts, i + 1)) : '';
 		let head = trim(join(',', slice(parts, 0, i)));
-		push(out, uc(head) == 'MATCH' ? 'NETWORK,UDP,REJECT' : 'AND,((NETWORK,UDP),(' + head + tail + ')),REJECT');
+		if (uc(head) == 'MATCH') {
+			// 内核自己的请求（DNS 等）照旧，免得家宽一断连没选中的网站也解析不了
+			push(out, 'IN-TYPE,INNER,' + trim(parts[i]), 'NETWORK,UDP,REJECT');
+		} else if (length(split(head, '(')) != length(split(head, ')'))) {
+			// 括号不成对的正则没法包进 AND，内核会拒绝整份配置；宁可拦掉
+			push(out, head + ',REJECT' + tail);
+			continue;
+		} else push(out, 'AND,((NETWORK,UDP),(' + head + tail + ')),REJECT');
 		push(out, head + ',' + landing.target + tail);
 	}
 	return out;

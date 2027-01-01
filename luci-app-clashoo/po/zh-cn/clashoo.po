@@ -1503,9 +1503,6 @@ msgstr "新面板正在下载，完成后自动切换"
 msgid "Home Broadband Exit"
 msgstr "家宽落地"
 
-msgid "The core did not accept the new settings"
-msgstr "内核没有接受新设置"
-
 msgid "Not recognized. Paste address:port:username:password, or a socks5://, http:// or ss:// link."
 msgstr "没认出来。请粘贴 地址:端口:用户名:密码，或 socks5://、http://、ss:// 链接。"
 
@@ -1586,3 +1583,18 @@ msgstr "也可以粘贴 socks5://、http://、ss:// 链接"
 
 msgid "%s nodes are not supported yet. Use SOCKS5, HTTP or SS."
 msgstr "暂不支持 %s 节点，请换成 SOCKS5、HTTP 或 SS"
+
+msgid "Could not save the settings"
+msgstr "设置没能保存"
+
+msgid "No answer from Clashoo, please check again later"
+msgstr "Clashoo 没有回应，请稍后再看"
+
+msgid "The core did not accept the new settings, the previous ones were restored"
+msgstr "内核不接受新设置，已还原成之前的"
+
+msgid "Not tested yet"
+msgstr "还没测试"
+
+msgid "Cannot test: the core has not opened the test port"
+msgstr "没法测试：内核没有打开测试端口"

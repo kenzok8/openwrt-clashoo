@@ -1340,9 +1340,6 @@ msgstr ""
 msgid "Home Broadband Exit"
 msgstr ""
 
-msgid "The core did not accept the new settings"
-msgstr ""
-
 msgid "Not recognized. Paste address:port:username:password, or a socks5://, http:// or ss:// link."
 msgstr ""
 
@@ -1422,4 +1419,19 @@ msgid "Or paste a socks5://, http:// or ss:// link"
 msgstr ""
 
 msgid "%s nodes are not supported yet. Use SOCKS5, HTTP or SS."
+msgstr ""
+
+msgid "Could not save the settings"
+msgstr ""
+
+msgid "No answer from Clashoo, please check again later"
+msgstr ""
+
+msgid "The core did not accept the new settings, the previous ones were restored"
+msgstr ""
+
+msgid "Not tested yet"
+msgstr ""
+
+msgid "Cannot test: the core has not opened the test port"
 msgstr ""

@@ -2959,7 +2959,8 @@ if (lock && lock.mtime + 60 < now_epoch_sec()) {
 let result = null;
 try { result = json(readfile('/tmp/clashoo/landing_test.json') || ''); } catch (e) {}
 let key = trim(shell_read("uci -q show clashoo.landing | grep -v '\\.\\(match\\|group\\|enabled\\)=' | md5sum | cut -c1-32") || '');
-if (type(result) != 'object' || result.key != key) result = null;
+// 太久以前的结果不能说明现在还通
+if (type(result) != 'object' || result.key != key || +result.ts + 600 < now_epoch_sec()) result = null;
 return { testing: !!lock, result: result };
 }
 },
@@ -2968,18 +2969,33 @@ return { testing: !!lock, result: result };
 landing_groups: {
 call: function() {
 let path = uci_get('clashoo', 'config', 'use_config') || '';
-let list = null;
-try { list = json(shell_read('yq -M -o=json \'[(.["proxy-groups"] // .["Proxy Group"] // [])[] | {"name": .name, "type": .type}]\' ' + shell_quote(path) + ' 2>/dev/null') || ''); } catch (e) {}
+let doc = null;
+try { doc = json(shell_read('yq -M -o=json \'{"groups": [(.["proxy-groups"] // .["Proxy Group"] // [])[] | {"name": .name, "type": .type}], "rules": (.rules // .Rule // []), "sub": (.["sub-rules"] // {})}\' ' + shell_quote(path) + ' 2>/dev/null') || ''); } catch (e) {}
 let now = is_running() ? clash_api_json('/proxies', 4)?.proxies : null;
 let cached = uci_get('clashoo', 'config', 'primary_proxy_group') || '';
+// 只有规则直接指向的组才能整组改走家宽；被别的组引用的组选了也没用
+let used = {}, list = doc?.groups, sets = [doc?.rules];
+for (let k in (type(doc?.sub) == 'object' ? keys(doc.sub) : [])) push(sets, doc.sub[k]);
+for (let rules in sets)
+	for (let r in (type(rules) == 'array' ? rules : [])) {
+		if (type(r) != 'string') continue;
+		let p = split(r, ','), i = length(p) - 1;
+		while (i > 0 && lc(trim(p[i])) in ['no-resolve', 'src']) i--;
+		if (i > 0 && uc(trim(p[0])) != 'SUB-RULE') used[trim(p[i])] = true;
+	}
+let c = cursor();
+c.foreach('clashoo', 'addtype', (s) => { used[trim(s.pgroup || '')] = true; });
 let groups = [], primary = '', first = '';
 for (let g in (type(list) == 'array' ? list : [])) {
 	if (type(g?.name) != 'string' || g.name == '') continue;
-	push(groups, { name: g.name, now: now?.[g.name]?.now || '' });
+	push(groups, { name: g.name, routed: !!used[g.name], now: now?.[g.name]?.now || '' });
 	if (g.name == cached) primary = g.name;
 	if (first == '' && g.type == 'select' && !match(g.name, /直连|DIRECT|广告|REJECT|拦截|隐私/i)) first = g.name;
 }
-return { groups: groups, primary: primary || first || groups[0]?.name || '' };
+primary = primary || first || groups[0]?.name || '';
+if (used.__PROXY__)
+	for (let g in groups) if (g.name == primary) g.routed = true;
+return { groups: groups, primary: primary };
 }
 },
 

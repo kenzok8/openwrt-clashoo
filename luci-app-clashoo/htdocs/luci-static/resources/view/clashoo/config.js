@@ -1481,12 +1481,8 @@ return view.extend({
       if (isSmartCore) makeSectionCollapsible(node, _("Smart Policy Settings"), true);
       makeSectionCollapsible(node, _("Proxy Authentication"), false);
       makeSectionCollapsible(node, _("Custom Routing Rules"), false);
-      if (!isSingboxCore) {
-        var rulesSection = findCbiSection(node, _("Custom Routing Rules"));
-        var landingCard = landing.render(clearClashooDirty);
-        if (rulesSection) rulesSection.parentNode.insertBefore(landingCard, rulesSection);
-        else node.appendChild(landingCard);
-      }
+      // 放在表单外面：表单里增删规则会整个重画，卡片会跟着消失
+      if (!isSingboxCore) container.appendChild(landing.render(clearClashooDirty));
 
       container.appendChild(E('div', { 'class': 'cl-save-bar' }, [
         E('button', { 'class': 'btn cbi-button', click: function () {

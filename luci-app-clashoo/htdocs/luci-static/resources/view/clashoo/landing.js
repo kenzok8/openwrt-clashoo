@@ -8,9 +8,11 @@
 var callTest = rpc.declare({ object: 'luci.clashoo', method: 'landing_test', expect: {} });
 var callStatus = rpc.declare({ object: 'luci.clashoo', method: 'landing_status', expect: {} });
 var callGroups = rpc.declare({ object: 'luci.clashoo', method: 'landing_groups', expect: {} });
-var callDetectGroup = rpc.declare({ object: 'luci.clashoo', method: 'detect_primary_group', expect: {} });
 
 var NODE_KEYS = ['type', 'server', 'port', 'username', 'password', 'cipher', 'tls'];
+var KEYS = NODE_KEYS.concat('enabled', 'front', 'group', 'match');
+/* 两个内核都支持的 SS 加密方式；不支持的会让内核拒绝整份配置 */
+var SS_CIPHER = /^(aes-(128|192|256)-gcm|(x?chacha20)-ietf-poly1305|2022-blake3-(aes-(128|256)-gcm|chacha20-poly1305))$/;
 var PROTOCOLS = { socks5: 'SOCKS5', http: 'HTTP', ss: 'Shadowsocks' };
 
 var CSS = [
@@ -86,7 +88,7 @@ function isIPv6(s) {
 }
 
 function isDomain(s) {
-  return s.length < 254 && !/^[\d.]+$/.test(s) && s.split('.').every(function (l) {
+  return s.length < 254 && !/(^|\.)\d+$/.test(s) && s.split('.').every(function (l) {
     return /^[a-z0-9_\u0080-\uffff]([a-z0-9_\u0080-\uffff-]{0,61}[a-z0-9_\u0080-\uffff])?$/i.test(l);
   });
 }
@@ -116,10 +118,16 @@ function parseLink(scheme, rest) {
     if (cred.indexOf(':') < 0) cred = unbase64(decode(cred)) || '';
     else cred = decode(cred);
     var ss = at < 0 ? null : splitHostPort(rest.slice(at + 1)), cp = splitUser(cred);
-    if (!ss || !cp.username || !cp.password) return null;
+    if (!ss || !cp.username || !cp.password || !SS_CIPHER.test(cp.username.toLowerCase())) return null;
     return { type: 'ss', server: ss.server, port: ss.port, cipher: cp.username.toLowerCase(), password: cp.password };
   }
   var i = rest.lastIndexOf('@'), node = splitHostPort(rest.slice(i + 1));
+  if (!node && i < 0) {
+    /* socks5://地址:端口:账号:密码 */
+    var raw = /^(\[[^\]]+\]|[^:]+):(\d+):([^:]*):(.*)$/.exec(rest);
+    node = raw && splitHostPort(raw[1] + ':' + raw[2]);
+    if (node) { node.username = decode(raw[3]); node.password = decode(raw[4]); }
+  }
   if (!node) return null;
   if (i >= 0) {
     var user = rest.slice(0, i), plain = user.indexOf(':') < 0 ? unbase64(decode(user)) : null;
@@ -138,9 +146,26 @@ function parseNode(text) {
   var link = /(?:^|\s)(socks5h?|socks|https?|ss):\/\/(\S+)/i.exec(text);
   if (link) return parseLink(link[1].toLowerCase(), link[2]);
   if (/:\/\//.test(text)) return null;
+  /* 单独一行写明协议的，按它来，不用试 */
+  var kind = '';
+  text = text.replace(/(^|[\s,;])(?:协议|类型|type|protocol)\s*[:：=]\s*(socks5h?|socks|https?)(?=$|[\s,;])/i, function (m, a, k) { kind = k.toLowerCase(); return a; }).trim();
+  var found = parsePlain(text);
+  if (found && kind) {
+    delete found.guess;
+    found.type = kind.indexOf('socks') === 0 ? 'socks5' : 'http';
+    if (kind === 'https') found.tls = '1';
+  }
+  return found;
+}
+
+function parsePlain(text) {
 
   var label = /^(?:ip|host|server|address|port|user(?:name)?|login|pass(?:word)?|ip\s*地址|服务器(?:地址)?|主机|地址|端口|用户名?|账号|帐号|密码)\s*[:：=]\s*/i;
-  var parts = text.split(/[\r\n]+/).map(function (l) { return l.trim().replace(label, ''); }).filter(Boolean);
+  var parts = text.split(/[\r\n]+/).map(function (l) {
+    l = l.trim();
+    /* 用户名正好叫 user 之类的，别当成标签去掉 */
+    return /^[^:\s]+(:[^:\s]+){3}$/.test(l) ? l : l.replace(label, '');
+  }).filter(Boolean);
   if (parts.length === 1) {
     var line = parts[0], node, i = line.lastIndexOf('@');
     if (i > 0) {
@@ -149,7 +174,8 @@ function parseNode(text) {
       node = splitHostPort(line.slice(0, line.indexOf('@')));
       if (node) return Object.assign({ type: 'socks5', guess: true }, node, splitUser(line.slice(line.indexOf('@') + 1)));
     }
-    if (/[\s,|;]/.test(line)) parts = line.split(/[\s,|;]+/).map(function (p) { return p.replace(label, ''); }).filter(Boolean);
+    var exact = /^(\[[^\]]+\]|[^:\s,|;]+):(\d+):[^:\s]+:\S+$/.exec(line);
+    if (/[\s,|;]/.test(line) && !(exact && splitHostPort(exact[1] + ':' + exact[2]))) parts = line.split(/[\s,|;]+/).map(function (p) { return p.replace(label, ''); }).filter(Boolean);
     else {
       var v6 = /^\[([^\]]+)\]:(.*)$/.exec(line);
       parts = v6 ? [v6[1]].concat(v6[2].split(':')) : line.split(':');
@@ -157,7 +183,7 @@ function parseNode(text) {
   }
   var joined = parts.length > 1 && splitHostPort(parts[0]);
   if (joined) parts = [joined.server, joined.port].concat(parts.slice(1));
-  if (parts.length === 4 && !isPort(parts[1]) && isHost(parts[2]) && isPort(parts[3]))
+  if (parts.length === 4 && isHost(parts[2]) && isPort(parts[3]) && (!isPort(parts[1]) || (parts[0].indexOf('.') < 0 && parts[2].indexOf('.') > 0)))
     parts = [parts[2], parts[3], parts[0], parts[1]];
   if (parts.length < 2 || parts.length === 3 || !isHost(parts[0]) || !isPort(parts[1])) return null;
   return { type: 'socks5', guess: true, server: parts[0], port: parts[1], username: parts[2] || '', password: parts.slice(3).join(':') };
@@ -168,7 +194,14 @@ function unsupported(text) {
   var m = /(?:^|\s)([a-z][a-z0-9+.-]*):\/\/(\S+)/i.exec(String(text || ''));
   if (!m) return '';
   var scheme = m[1].toLowerCase();
-  if (scheme === 'ss') return /[?&]plugin=/.test(m[2]) ? 'SS + plugin' : '';
+  if (scheme === 'ss') {
+    if (/[?&]plugin=/.test(m[2])) return 'SS + plugin';
+    var body = m[2].replace(/[#?].*$/, ''), at = body.lastIndexOf('@');
+    var cred = at < 0 ? unbase64(body) || '' : body.slice(0, at);
+    if (cred.indexOf(':') < 0) cred = unbase64(decode(cred)) || '';
+    var cipher = cred.split(':')[0].toLowerCase();
+    return cred.indexOf(':') > 0 && !SS_CIPHER.test(cipher) ? 'SS ' + cipher : '';
+  }
   return /^(ssr|vmess|vless|trojan|hysteria2?|hy2|tuic|anytls|snell|wireguard|wg)$/.test(scheme) ? scheme : '';
 }
 
@@ -189,7 +222,11 @@ return baseclass.extend({
   unsupported: unsupported,
 
   render: function (clearDirty) {
-    var get = function (k) { return uci.get('clashoo', 'landing', k); };
+    /* 改动先记在这里，排队保存时才写进 uci：uci 保存后会重新加载，直接改它会丢 */
+    var conf = {}, good;
+    KEYS.forEach(function (k) { conf[k] = uci.get('clashoo', 'landing', k) || ''; });
+    good = Object.assign({}, conf);
+    var get = function (k) { return conf[k]; };
     var st = { open: false, editing: false, busy: '', result: null, running: false, groups: [], primary: '', lit: false };
     var queue = Promise.resolve(), timer = null, alive = function () { return document.body.contains(card); };
 
@@ -197,6 +234,7 @@ return baseclass.extend({
     var sw = E('span', { 'class': 'ldg-sw', 'role': 'switch', 'tabindex': '0', 'aria-label': _("Home Broadband Exit") });
     var fold = E('button', { 'class': 'btn cbi-button cl-section-toggle', 'style': 'margin-left:0', 'click': function (ev) {
       ev.preventDefault(); st.open = !st.open; draw();
+      if (st.open && enabled() && get('server') && st.running && !st.result && !st.busy) run(test);
     } });
     var route = E('div', { 'class': 'ldg-rt' }), error = E('div', { 'class': 'ldg-er', 'role': 'alert' }), foot = E('div', { 'class': 'ldg-ft' });
     var card = E('div', { 'class': 'cbi-section ldg closed' }, [
@@ -206,8 +244,9 @@ return baseclass.extend({
     ]);
 
     function enabled() { return get('enabled') === '1'; }
-    function matches() { return L.toArray(get('match')); }
-    function picked() { return L.toArray(get('group')); }
+    function list(k) { var v = get(k); return Array.isArray(v) ? v : v ? [v] : []; }
+    function matches() { return list('match'); }
+    function picked() { return list('group'); }
     function groupLabel(g) { return g.now ? g.name + ' → ' + g.now : g.name; }
     /* 组里选着直连或拦截时拿来当前置没有意义 */
     function usable(g) { return !/直连|DIRECT|广告|REJECT|拦截|隐私/i.test(g.name); }
@@ -216,28 +255,43 @@ return baseclass.extend({
       return E('a', { 'role': 'button', 'tabindex': '0', 'click': run, 'keydown': function (ev) { if (ev.key === 'Enter') run(ev); } }, text);
     }
     function set(values) {
-      if (!uci.get('clashoo', 'landing')) uci.add('clashoo', 'landing', 'landing');
       Object.keys(values).forEach(function (k) {
         var v = values[k];
-        if (v == null || v === '' || (Array.isArray(v) && !v.length)) uci.unset('clashoo', 'landing', k);
-        else uci.set('clashoo', 'landing', k, v);
+        conf[k] = v == null || (Array.isArray(v) && !v.length) ? '' : v;
+      });
+    }
+
+    function store(values) {
+      if (!uci.get('clashoo', 'landing')) uci.add('clashoo', 'landing', 'landing');
+      KEYS.forEach(function (k) {
+        if (values[k] === '') uci.unset('clashoo', 'landing', k);
+        else uci.set('clashoo', 'landing', k, values[k]);
+      });
+      return uci.save().then(function () { return clashoo.commitConfig(); }).then(function (r) {
+        if (r && r.success === false) throw new Error(_("Could not save the settings"));
       });
     }
 
     /* 保存并热重载；返回服务是否在运行 */
     function apply() {
+      var tried = Object.assign({}, conf);
+      /* 只改名单时节点没变，测试结果还有效 */
+      if (NODE_KEYS.concat('front').some(function (k) { return tried[k] !== good[k]; })) st.result = null;
       st.busy = _("Applying…"); draw();
-      return L.resolveDefault(callDetectGroup(), {})
-        .then(function () { return uci.save(); })
-        .then(function () { return clashoo.commitConfig(); })
+      return store(tried)
         .then(function () { return clashoo.status(); })
         .then(function (s) {
           st.running = !!(s && s.running);
-          return st.running ? clashoo.reload() : null;
+          return st.running ? clashoo.reload() : { success: true };
         })
         .then(function (r) {
-          if (r && r.success === false) throw new Error(_("The core did not accept the new settings"));
-          return clearDirty();
+          if (r && r.success) { good = tried; return clearDirty(); }
+          if (!r || r.success !== false) throw new Error(_("No answer from Clashoo, please check again later"));
+          /* 内核不收就还原，否则下次启动整个代理都起不来 */
+          KEYS.forEach(function (k) { if (conf[k] === tried[k]) conf[k] = good[k]; });
+          return store(good).then(clearDirty).then(function () {
+            throw new Error(_("The core did not accept the new settings, the previous ones were restored"));
+          });
         })
         .then(function () { return st.running; });
     }
@@ -295,9 +349,9 @@ return baseclass.extend({
       var values = {};
       values[key] = list;
       set(values);
-      draw();
       window.clearTimeout(timer);
-      timer = window.setTimeout(function () { run(apply); }, 1200);
+      timer = window.setTimeout(function () { timer = null; run(apply); draw(); }, 1200);
+      draw();
     }
 
     function value(node) { return E('div', { 'class': 'ldg-v' }, [node]); }
@@ -375,7 +429,7 @@ return baseclass.extend({
         return E('span', { 'class': 'ldg-k' + (key === 'group' ? ' grp' : '') }, [v, E('a', { 'role': 'button', 'tabindex': '0', 'aria-label': _("Delete") + ' ' + v,
           'click': drop, 'keydown': function (ev) { if (ev.key === 'Enter') drop(); } }, '×')]);
       }
-      var rest = st.groups.filter(function (g) { return picked().indexOf(g.name) < 0; });
+      var rest = st.groups.filter(function (g) { return g.routed && picked().indexOf(g.name) < 0; });
       var pick = rest.length ? E('select', { 'class': 'cbi-input-select ldg-sel ldg-pick', 'aria-label': _("+ Policy group"), 'change': function () {
         if (pick.value) setUsers('group', picked().concat(pick.value));
       } }, [E('option', { 'value': '' }, _("+ Policy group"))].concat(rest.map(function (g) {
@@ -386,16 +440,18 @@ return baseclass.extend({
     }
 
     function draw() {
-      var typing = document.activeElement && foot.contains(document.activeElement) && document.activeElement.value;
+      var typing = document.activeElement && foot.contains(document.activeElement) && document.activeElement.classList.contains('ldg-add') && document.activeElement.value;
       card.classList.toggle('closed', !st.open);
       fold.textContent = st.open ? _("Collapse") : _("Expand");
       sw.classList.toggle('on', enabled());
       sw.setAttribute('aria-checked', enabled() ? 'true' : 'false');
       var state = drawRoute(), text = '', cls = '';
       if (!typing) drawFoot();
-      if (st.busy) text = st.busy;
+      if (st.busy || timer) text = st.busy || _("Applying…");
       else if (!enabled() || !get('server')) text = '';
       else if (!st.running) text = _("Saved. Takes effect when Clashoo starts.");
+      else if (!st.result) text = _("Not tested yet");
+      else if (st.result.reason === 'core') { text = _("Cannot test: the core has not opened the test port"); cls = 'err'; }
       else if (state === 'err') { text = _("Cannot reach the home node. These sites are blocked and will not switch to another exit."); cls = 'err'; }
       else if (state === 'ok' && !matches().length && !picked().length) text = _("Connected, but no website or device uses it yet");
       else if (state === 'ok') { text = _("Connected"); cls = 'ok'; }

@@ -899,11 +899,17 @@ fn landing_rules(rules: Vec<Value>, l: &Landing) -> Vec<Value> {
         let tail: String = parts[i + 1..].iter().map(|p| format!(",{p}")).collect();
         let head = parts[..i].join(",");
         let head = head.trim();
-        out.push(if head.eq_ignore_ascii_case("MATCH") {
-            "NETWORK,UDP,REJECT".into()
+        if head.eq_ignore_ascii_case("MATCH") {
+            // 内核自己的请求（DNS 等）照旧，免得家宽一断连没选中的网站也解析不了
+            out.push(format!("IN-TYPE,INNER,{}", parts[i].trim()).into());
+            out.push("NETWORK,UDP,REJECT".into());
+        } else if head.matches('(').count() != head.matches(')').count() {
+            // 括号不成对的正则没法包进 AND，内核会拒绝整份配置；宁可拦掉
+            out.push(format!("{head},REJECT{tail}").into());
+            continue;
         } else {
-            format!("AND,((NETWORK,UDP),({head}{tail})),REJECT").into()
-        });
+            out.push(format!("AND,((NETWORK,UDP),({head}{tail})),REJECT").into());
+        }
         out.push(format!("{head},{}{tail}", l.target).into());
     }
     out
