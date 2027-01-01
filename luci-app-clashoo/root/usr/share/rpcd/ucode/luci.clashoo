@@ -946,15 +946,16 @@ function component_last_log() {
 return shell_read('tail -1 ' + shell_quote(COMPONENT_UPDATE_LOG_FILE) + ' 2>/dev/null');
 }
 
-// 从 `-v` / `version` 完整输出里抽短版本号：
-// mihomo/smart "Mihomo Meta <ver> linux ..." → <ver>；sing-box "sing-box version <ver>" → <ver>
+// arm64 还没真机测过，先不开放
 let concord_arch_ok = null;
 function concord_supported() {
 if (concord_arch_ok === null)
-	concord_arch_ok = !!match(trim(shell_read('uname -m 2>/dev/null') || ''), /^(x86_64|aarch64)$/);
+	concord_arch_ok = !!match(trim(shell_read('uname -m 2>/dev/null') || ''), /^x86_64$/);
 return concord_arch_ok;
 }
 
+// 从 `-v` / `version` 完整输出里抽短版本号：
+// mihomo/smart "Mihomo Meta <ver> linux ..." → <ver>；sing-box "sing-box version <ver>" → <ver>
 function core_short_version(binary) {
 let full = get_core_version(binary);
 if (!full) return '';
