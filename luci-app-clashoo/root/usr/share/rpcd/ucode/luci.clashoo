@@ -507,7 +507,7 @@ if (core == 'mihomo' && dcore == '3') {
 }
 if (core == 'mihomo' && dcore == '6') {
 	if (!access(CONCORD_BINARY, 'x'))
-		return { error: 'concord_missing', message: '未检测到 Concord 实验内核' };
+		return { error: 'concord_missing', message: '未检测到 Concord，请先在“组件更新”中安装' };
 	// 切换会先停掉当前内核，先用正在运行的配置试一遍，不兼容就不切
 	let current = '/var/run/clashoo/config.json';
 	if (running_core_family() != 'mihomo' || get_core_channel('mihomo') == 'concord' || !access(current, 'r')) return null;
@@ -948,6 +948,13 @@ return shell_read('tail -1 ' + shell_quote(COMPONENT_UPDATE_LOG_FILE) + ' 2>/dev
 
 // 从 `-v` / `version` 完整输出里抽短版本号：
 // mihomo/smart "Mihomo Meta <ver> linux ..." → <ver>；sing-box "sing-box version <ver>" → <ver>
+let concord_arch_ok = null;
+function concord_supported() {
+if (concord_arch_ok === null)
+	concord_arch_ok = !!match(trim(shell_read('uname -m 2>/dev/null') || ''), /^(x86_64|aarch64)$/);
+return concord_arch_ok;
+}
+
 function core_short_version(binary) {
 let full = get_core_version(binary);
 if (!full) return '';
@@ -986,6 +993,8 @@ if (id == 'smart') {
 let bin = find_smart_binary();
 return bin ? (core_short_version(bin) || '已安装') : '未安装';
 }
+if (id == 'concord')
+return access(CONCORD_BINARY, 'x') ? (read_first_line('/usr/share/clashoo/concord_version') || core_short_version(CONCORD_BINARY) || '已安装') : '未安装';
 if (id == 'singbox') {
 let bin = find_binary_for_family('singbox');
 return bin ? (core_short_version(bin) || '已安装') : '未安装';
@@ -1137,6 +1146,7 @@ let m;
 // 稳定版 tag —— releases/latest 302 重定向
 m = match(readfile(dir + '/ms') || '', /\/tag\/([^\/?#\s]+)/); if (m) latest.mihomo_stable  = m[1];
 m = match(readfile(dir + '/ss') || '', /\/tag\/([^\/?#\s]+)/); if (m) latest.singbox_stable = m[1];
+m = match(readfile(dir + '/cc') || '', /\/tag\/([^\/?#\s]+)/); if (m) latest.concord = replace(m[1], /%2[Bb]/g, '+');
 // sing-box alpha —— atom feed 第一个 prerelease tag（带 -alpha/-beta/-rc）
 m = match(readfile(dir + '/sa') || '', /\/releases\/tag\/(v[^"?#\s]*-[^"?#\s]+)/); if (m) latest.singbox_alpha = m[1];
 // lgbm —— remote model sha256 from the release assets page
@@ -1231,6 +1241,8 @@ system('rm -rf ' + shell_quote(dir) + ' && mkdir -p ' + shell_quote(dir));
 let cmd = '#!/bin/sh\n';
 cmd += "curl -fsS --connect-timeout 3 -o /dev/null -w '%{redirect_url}' -m 6 " + shell_quote(GH + 'MetaCubeX/mihomo/releases/latest')  + ' >' + shell_quote(dir + '/ms') + ' 2>/dev/null &\n';
 cmd += "curl -fsS --connect-timeout 3 -o /dev/null -w '%{redirect_url}' -m 6 " + shell_quote(GH + 'SagerNet/sing-box/releases/latest') + ' >' + shell_quote(dir + '/ss') + ' 2>/dev/null &\n';
+if (concord_supported())
+	cmd += "curl -fsS --connect-timeout 3 -o /dev/null -w '%{redirect_url}' -m 6 " + shell_quote(GH + 'concord-net/concord/releases/latest') + ' >' + shell_quote(dir + '/cc') + ' 2>/dev/null &\n';
 cmd += 'curl -fsSL --connect-timeout 3 -m 6 ' + shell_quote(GH + 'MetaCubeX/mihomo/releases/expanded_assets/Prerelease-Alpha') + ' >' + shell_quote(dir + '/ma') + ' 2>/dev/null &\n';
 cmd += 'curl -fsSL --connect-timeout 3 -m 6 ' + shell_quote(GH + 'vernesong/mihomo/releases/expanded_assets/Prerelease-Alpha') + ' >' + shell_quote(dir + '/sm') + ' 2>/dev/null &\n';
 cmd += 'curl -fsSL --connect-timeout 3 -m 6 ' + shell_quote(GH + 'SagerNet/sing-box/releases.atom') + ' >' + shell_quote(dir + '/sa') + ' 2>/dev/null &\n';
@@ -1255,16 +1267,18 @@ return rc == 0;
 }
 
 function component_defs() {
-return [
+let defs = [
 { id: 'clashoo', name: 'Clashoo 核心', description: 'mihomo 运行时与脚本', kind: 'pkg' },
 { id: 'luci',    name: '客户端',        description: 'LuCI 界面与中文语言包', kind: 'pkg' },
 { id: 'mihomo',  name: 'mihomo 内核',   description: 'Clash Meta 核心', kind: 'core', variant: true },
 { id: 'singbox', name: 'sing-box 内核', description: 'sing-box 核心', kind: 'core', variant: true },
 { id: 'smart',   name: 'mihomo Smart',  description: 'vernesong Smart 核心', kind: 'core' },
+{ id: 'concord', name: 'Concord 内核',  description: 'Rust 实验内核，约需 40 MB 空间', kind: 'core' },
 { id: 'lgbm',    name: 'LightGBM 模型', description: 'Smart 策略模型文件', kind: 'data' },
 { id: 'china',   name: '大陆白名单',    description: '大陆 IP 直连白名单', kind: 'data' },
 { id: 'geoip',   name: 'GeoIP / GeoSite', description: 'GeoIP / GeoSite 数据', kind: 'data' }
 ];
+return filter(defs, (d) => d.id != 'concord' || concord_supported());
 }
 
 function valid_component_id(id) {

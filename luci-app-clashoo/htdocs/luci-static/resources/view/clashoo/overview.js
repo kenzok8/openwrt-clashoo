@@ -596,6 +596,8 @@ return view.extend({
     var rpcCore, nextDcore, targetLabel;
     if (targetCore === 'smart') {
       rpcCore = 'mihomo'; nextDcore = '1'; targetLabel = 'Smart';
+    } else if (targetCore === 'concord') {
+      rpcCore = 'mihomo'; nextDcore = '6'; targetLabel = 'Concord';
     } else if (targetCore === 'singbox') {
       rpcCore = 'singbox';
       if (currentDcore === '5' && self._lastSt.has_singbox_alpha)
@@ -776,7 +778,8 @@ return view.extend({
       }, [
         mkBtn('mihomo', 'Mihomo'),
         mkBtn('smart', 'Smart'),
-        mkBtn('singbox', 'Sing-box')
+        mkBtn('singbox', 'Sing-box'),
+        (st && st.has_concord) || effective === 'concord' ? mkBtn('concord', 'Concord') : ''
       ])
     ];
     if (note)
@@ -1864,6 +1867,7 @@ return view.extend({
           core_type: st.core_type,
           panel_type: (st.panel_key || '').split('-')[0] || st.panel_type,
           dcore: st.dcore,
+          has_concord: !!st.has_concord,
           configs: cfgData.configs || [],
           current: cfgData.current,
           ac_updated: ac.updated_at,

@@ -1540,6 +1540,11 @@ _concord_ready() {
 	[ "$(jsonfilter -i "$CONCORD_HOME/clashoo.json" -e '@.tun.enable' 2>/dev/null)" != "true" ] || [ -d /sys/class/net/Meta ]
 }
 
+# 主目录在内存盘里，换到其他内核后不再需要
+_cleanup_concord_home() {
+	is_concord_core || rm -rf "$CONCORD_HOME"
+}
+
 _start_launch_core() {
 	local _cmd _core_only _run_cfg
 	disable_quic_gso=$(uci get clashoo.config.disable_quic_gso 2>/dev/null)
@@ -1633,6 +1638,7 @@ _start_launch_core() {
 		while [ "$bg_wait" -lt "$_bg_max" ]; do
 			sleep 1
 			if _core_running && _concord_ready; then
+				_cleanup_concord_home
 				runtime_run_health_check_settle >/dev/null 2>&1
 				# kick access check immediately so panel shows current state (daemon polls every 5-20s)
 				/usr/share/clashoo/net/access_check_cache.sh >/dev/null 2>&1 &
@@ -1742,6 +1748,7 @@ _start_service_impl(){
 				while [ "$_bg_wait" -lt "$_bg_max" ]; do
 					sleep 1
 					if _singbox_running; then
+						_cleanup_concord_home
 						runtime_run_health_check_settle >/dev/null 2>&1
 						exit 0
 					fi
