@@ -946,11 +946,11 @@ function component_last_log() {
 return shell_read('tail -1 ' + shell_quote(COMPONENT_UPDATE_LOG_FILE) + ' 2>/dev/null');
 }
 
-// arm64 还没真机测过，先不开放
+// 上游只有这两种架构
 let concord_arch_ok = null;
 function concord_supported() {
 if (concord_arch_ok === null)
-	concord_arch_ok = !!match(trim(shell_read('uname -m 2>/dev/null') || ''), /^x86_64$/);
+	concord_arch_ok = !!match(trim(shell_read('uname -m 2>/dev/null') || ''), /^(x86_64|aarch64)$/);
 return concord_arch_ok;
 }
 
