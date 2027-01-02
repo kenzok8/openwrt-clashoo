@@ -1104,9 +1104,11 @@ return view.extend({
       };
       o.renderWidget = function () {
         var node = form.Flag.prototype.renderWidget.apply(this, arguments);
-        /* Argon 手机版的输入框内边距会把勾选框压扁 */
+        /* Argon 手机版的输入框样式会把勾选框压扁 */
         var box = node.querySelector('input[type=checkbox]');
-        if (box) box.style.setProperty('padding', '0', 'important');
+        if (box) ['padding:0', 'width:16px', 'height:16px'].forEach(function (x) {
+          box.style.setProperty(x.split(':')[0], x.split(':')[1], 'important');
+        });
         return E('div', { 'style': 'display:flex;align-items:center;gap:14px' }, [node, E('button', {
           type: 'button',
           style: uci.get('clashoo', 'mcp', 'enabled') === '1' ? '' : 'display:none',
