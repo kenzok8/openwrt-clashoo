@@ -1448,14 +1448,20 @@ msgstr ""
 msgid "Copied. Paste it to your AI."
 msgstr ""
 
-msgid "Connect to the Clashoo MCP server on my router:"
-msgstr ""
-
-msgid "Then call status to confirm it works. Keep this text private, it contains the key."
-msgstr ""
-
 msgid "Block"
 msgstr ""
 
 msgid "Close"
+msgstr ""
+
+msgid "Please add the Clashoo MCP server on my router for me. This text contains the key, keep it private."
+msgstr ""
+
+msgid "Claude Code, run in a terminal:"
+msgstr ""
+
+msgid "Cursor and similar apps, add to the MCP config:"
+msgstr ""
+
+msgid "Then open a new chat and say: check Clashoo status."
 msgstr ""

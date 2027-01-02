@@ -1611,14 +1611,20 @@ msgstr "复制接入信息"
 msgid "Copied. Paste it to your AI."
 msgstr "已复制，粘贴给你的 AI 就行"
 
-msgid "Connect to the Clashoo MCP server on my router:"
-msgstr "请接入我路由器上的 Clashoo MCP："
-
-msgid "Then call status to confirm it works. Keep this text private, it contains the key."
-msgstr "接好后先调用 status 确认能用。这段内容含密钥，不要公开。"
-
 msgid "Block"
 msgstr "拦截"
 
 msgid "Close"
 msgstr "关闭"
+
+msgid "Please add the Clashoo MCP server on my router for me. This text contains the key, keep it private."
+msgstr "请帮我接入路由器上的 Clashoo MCP。内容含密钥，不要公开。"
+
+msgid "Claude Code, run in a terminal:"
+msgstr "Claude Code：在终端运行"
+
+msgid "Cursor and similar apps, add to the MCP config:"
+msgstr "Cursor 等软件：加到 MCP 配置里"
+
+msgid "Then open a new chat and say: check Clashoo status."
+msgstr "配好后新开一个对话，说“看看 Clashoo 状态”。"

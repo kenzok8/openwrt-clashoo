@@ -335,11 +335,18 @@ function copyText(text) {
 }
 
 function mcpInfo() {
+  var url = location.origin + '/cgi-bin/clashoo-mcp';
+  var auth = 'Bearer ' + uci.get('clashoo', 'mcp', 'token');
   return [
-    _("Connect to the Clashoo MCP server on my router:"),
-    'URL: ' + location.origin + '/cgi-bin/clashoo-mcp (Streamable HTTP)',
-    'Header: Authorization: Bearer ' + uci.get('clashoo', 'mcp', 'token'),
-    _("Then call status to confirm it works. Keep this text private, it contains the key.")
+    _("Please add the Clashoo MCP server on my router for me. This text contains the key, keep it private."),
+    '',
+    _("Claude Code, run in a terminal:"),
+    'claude mcp add --scope user --transport http clashoo ' + url + ' --header "Authorization: ' + auth + '"',
+    '',
+    _("Cursor and similar apps, add to the MCP config:"),
+    JSON.stringify({ mcpServers: { clashoo: { url: url, headers: { Authorization: auth } } } }, null, 2),
+    '',
+    _("Then open a new chat and say: check Clashoo status.")
   ].join('\n');
 }
 
