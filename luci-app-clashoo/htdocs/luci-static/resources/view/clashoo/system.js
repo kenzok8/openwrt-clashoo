@@ -335,19 +335,8 @@ function copyText(text) {
 }
 
 function mcpInfo() {
-  var url = location.origin + '/cgi-bin/clashoo-mcp';
-  var auth = 'Bearer ' + uci.get('clashoo', 'mcp', 'token');
-  return [
-    _("Please add the Clashoo MCP server on my router for me. This text contains the key, keep it private."),
-    '',
-    _("Claude Code, run in a terminal:"),
-    'claude mcp add --scope user --transport http clashoo ' + url + ' --header "Authorization: ' + auth + '"',
-    '',
-    _("Cursor and similar apps, add to the MCP config:"),
-    JSON.stringify({ mcpServers: { clashoo: { url: url, headers: { Authorization: auth } } } }, null, 2),
-    '',
-    _("Then open a new chat and say: check Clashoo status.")
-  ].join('\n');
+  return _("Help me manage Clashoo on my router. Open this LAN link with a command on this computer and follow it (the link is a password, keep it private):")
+    + '\n' + location.origin + '/cgi-bin/clashoo-mcp/' + uci.get('clashoo', 'mcp', 'token');
 }
 
 function clearClashooDirty() {
@@ -1102,7 +1091,7 @@ return view.extend({
     o.rmempty = true;
 
     if (this._hasMcp) {
-      o = s.option(form.Flag, '_mcp', _("AI Access (MCP)"));
+      o = s.option(form.Flag, '_mcp', _("AI Assistant"));
       o.description = _("AI on your LAN can check and change Clashoo directly. Bad changes are reverted automatically.");
       o.rmempty = false;
       o.cfgvalue = function () { return uci.get('clashoo', 'mcp', 'enabled') === '1' ? '1' : '0'; };
@@ -1115,20 +1104,23 @@ return view.extend({
       };
       o.renderWidget = function () {
         var node = form.Flag.prototype.renderWidget.apply(this, arguments);
-        if (uci.get('clashoo', 'mcp', 'enabled') !== '1') return node;
+        /* Argon 手机版的输入框内边距会把勾选框压扁 */
+        var box = node.querySelector('input[type=checkbox]');
+        if (box) box.style.setProperty('padding', '0', 'important');
         return E('div', { 'style': 'display:flex;align-items:center;gap:14px' }, [node, E('button', {
           type: 'button',
+          style: uci.get('clashoo', 'mcp', 'enabled') === '1' ? '' : 'display:none',
           'class': 'btn cbi-button-action cl-pass-btn cl-pass-gen cl-mcp-copy',
           click: function (ev) {
             ev.preventDefault();
             var text = mcpInfo();
             if (copyText(text))
-              ui.addNotification(null, E('p', _("Copied. Paste it to your AI.")), 'info');
+              ui.addNotification(null, E('p', _("Copied. Paste it to the AI on your computer.")), 'info');
             else
-              ui.showModal(_("Copy connection info"), [E('pre', { 'style': 'white-space:pre-wrap;user-select:all' }, text),
+              ui.showModal(_("Copy for AI"), [E('pre', { 'style': 'white-space:pre-wrap;user-select:all' }, text),
                 E('div', { 'class': 'right' }, E('button', { 'class': 'btn', click: ui.hideModal }, _("Close")))]);
           }
-        }, _("Copy connection info"))]);
+        }, _("Copy for AI"))]);
       };
     }
 
@@ -1146,6 +1138,10 @@ return view.extend({
 
 		return m.save()
 		  .then(function () { return clashoo.commitConfig(); })
+		  .then(function () {
+			var copy = container.querySelector('.cl-mcp-copy');
+			if (copy) copy.style.display = uci.get('clashoo', 'mcp', 'enabled') === '1' ? '' : 'none';
+		  })
 		  .then(function () {
 			if (panel === originalPanel) return;
 			return clashoo.setPanel(panel).then(function (r) {

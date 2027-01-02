@@ -1436,16 +1436,7 @@ msgstr ""
 msgid "Cannot test: the core has not opened the test port"
 msgstr ""
 
-msgid "AI Access (MCP)"
-msgstr ""
-
 msgid "AI on your LAN can check and change Clashoo directly. Bad changes are reverted automatically."
-msgstr ""
-
-msgid "Copy connection info"
-msgstr ""
-
-msgid "Copied. Paste it to your AI."
 msgstr ""
 
 msgid "Block"
@@ -1454,14 +1445,14 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-msgid "Please add the Clashoo MCP server on my router for me. This text contains the key, keep it private."
+msgid "Help me manage Clashoo on my router. Open this LAN link with a command on this computer and follow it (the link is a password, keep it private):"
 msgstr ""
 
-msgid "Claude Code, run in a terminal:"
+msgid "Copy for AI"
 msgstr ""
 
-msgid "Cursor and similar apps, add to the MCP config:"
+msgid "AI Assistant"
 msgstr ""
 
-msgid "Then open a new chat and say: check Clashoo status."
+msgid "Copied. Paste it to the AI on your computer."
 msgstr ""

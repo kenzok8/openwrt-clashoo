@@ -20,13 +20,18 @@ const GUIDE: &str = "这是用户路由器上的 Clashoo（mihomo / Concord 代�
 改完用 check_site 确认效果，再用简单的话告诉用户改了什么。停止服务会让全家断开代理，先问用户。";
 
 pub fn serve() -> ! {
+    let mut kind = "application/json";
     let (status, body) = match request() {
+        Ok(Some(Value::String(s))) => {
+            kind = "text/plain; charset=utf-8";
+            ("200 OK", s)
+        }
         Ok(Some(v)) => ("200 OK", v.to_string()),
         Ok(None) => ("202 Accepted", String::new()),
         Err((status, msg)) => (status, json!({ "error": msg }).to_string()),
     };
     let mut out = std::io::stdout().lock();
-    let _ = write!(out, "Status: {status}\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n\r\n{body}");
+    let _ = write!(out, "Status: {status}\r\nContent-Type: {kind}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n\r\n{body}");
     let _ = out.flush();
     std::process::exit(0)
 }
@@ -53,9 +58,14 @@ fn request() -> Result<Option<Value>, (&'static str, &'static str)> {
     if !origin.is_empty() && origin.split("://").nth(1) != Some(var("HTTP_HOST").as_str()) {
         return Err(("403 Forbidden", "bad origin"));
     }
-    let auth = var("HTTP_AUTHORIZATION");
-    if !auth.strip_prefix("Bearer ").is_some_and(|t| same(t.trim(), token)) {
+    // 密钥放在链接里，用户只要复制一个链接；也认标准的 Authorization 头
+    let (auth, path) = (var("HTTP_AUTHORIZATION"), var("PATH_INFO"));
+    if !same(path.trim_matches('/'), token) && !auth.strip_prefix("Bearer ").is_some_and(|t| same(t.trim(), token)) {
         return Err(("401 Unauthorized", "bad token"));
+    }
+    // MCP 客户端用 GET 是想开事件流，要回 405；其他 GET 是 AI 或用户直接打开链接，给说明
+    if var("REQUEST_METHOD") == "GET" && !var("HTTP_ACCEPT").contains("text/event-stream") {
+        return Ok(Some(Value::String(manual(token))));
     }
     if var("REQUEST_METHOD") != "POST" {
         return Err(("405 Method Not Allowed", "POST only"));
@@ -74,6 +84,27 @@ fn request() -> Result<Option<Value>, (&'static str, &'static str)> {
         }
         m => answer(&m, &cfg),
     })
+}
+
+/// 直接打开链接时看到的说明，AI 照着做就能用，不用先配置
+fn manual(token: &str) -> String {
+    let scheme = if matches!(var("HTTPS").as_str(), "" | "off") { "http" } else { "https" };
+    let url = format!("{scheme}://{}/cgi-bin/clashoo-mcp/{token}", var("HTTP_HOST"));
+    let k = if scheme == "https" { "-k " } else { "" };
+    let mut t = format!("{GUIDE}\n\n\
+【马上用】在用户电脑上用命令调用，不用安装或配置。把 name 和 arguments 换成下面的工具和参数，结果在 result.content[0].text：\n\
+curl -s {k}'{url}' -H 'Content-Type: application/json' -d '{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\"name\":\"status\",\"arguments\":{{}}}}}}'\n\n\
+【以后也能用】问用户要不要长期接入。要的话，把这个链接加成 MCP 服务器（Streamable HTTP），不用填别的。Claude Code 的命令：\n\
+claude mcp add --scope user --transport http clashoo '{url}'\n\n\
+链接相当于密码，不要发到别处。\n\n【工具】\n");
+    for x in tools::list().as_array().into_iter().flatten() {
+        let s = &x["inputSchema"];
+        t += &format!("- {}：{}\n", x["name"].as_str().unwrap_or(""), x["description"].as_str().unwrap_or(""));
+        if s["properties"].as_object().is_some_and(|p| !p.is_empty()) {
+            t += &format!("  参数 {}，必填 {}\n", s["properties"], s["required"]);
+        }
+    }
+    t
 }
 
 /// 通知没有 id，不用回答
