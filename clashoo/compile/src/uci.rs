@@ -1,6 +1,7 @@
 //! 通过 `uci export` 读设置，这样还没提交的改动也能读到，和 ucode 的 cursor() 一致。
 use std::process::Command;
 
+#[derive(Clone, PartialEq)]
 pub enum Opt {
     One(String),
     List(Vec<String>),
@@ -8,8 +9,8 @@ pub enum Opt {
 
 pub struct Section {
     pub kind: String,
-    name: String,
-    opts: Vec<(String, Opt)>,
+    pub name: String,
+    pub opts: Vec<(String, Opt)>,
 }
 
 impl Section {
@@ -73,6 +74,9 @@ impl Config {
     }
     pub fn named(&self, name: &str) -> Option<&Section> {
         self.0.iter().find(|s| s.name == name)
+    }
+    pub fn all(&self) -> &[Section] {
+        &self.0
     }
     pub fn each<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = &'a Section> + 'a {
         self.0.iter().filter(move |s| s.kind == kind)

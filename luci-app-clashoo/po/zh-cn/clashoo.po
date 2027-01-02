@@ -1598,3 +1598,27 @@ msgstr "还没测试"
 
 msgid "Cannot test: the core has not opened the test port"
 msgstr "没法测试：内核没有打开测试端口"
+
+msgid "AI Access (MCP)"
+msgstr "AI 助手接入（MCP）"
+
+msgid "AI on your LAN can check and change Clashoo directly. Bad changes are reverted automatically."
+msgstr "开启后，局域网里的 AI 可以直接检查和修改 Clashoo，改坏会自动还原。"
+
+msgid "Copy connection info"
+msgstr "复制接入信息"
+
+msgid "Copied. Paste it to your AI."
+msgstr "已复制，粘贴给你的 AI 就行"
+
+msgid "Connect to the Clashoo MCP server on my router:"
+msgstr "请接入我路由器上的 Clashoo MCP："
+
+msgid "Then call status to confirm it works. Keep this text private, it contains the key."
+msgstr "接好后先调用 status 确认能用。这段内容含密钥，不要公开。"
+
+msgid "Block"
+msgstr "拦截"
+
+msgid "Close"
+msgstr "关闭"

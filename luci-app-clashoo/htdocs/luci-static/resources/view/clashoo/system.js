@@ -254,8 +254,9 @@ function randomSecret(len) {
   var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
   var out = '';
   var n = Math.max(6, parseInt(len, 10) || 6);
+  var rnd = window.crypto.getRandomValues(new Uint32Array(n));
   for (var i = 0; i < n; i++) {
-    out += chars.charAt(Math.floor(Math.random() * chars.length));
+    out += chars.charAt(rnd[i] % chars.length);
   }
   return out;
 }
@@ -319,6 +320,27 @@ function enhanceDashPasswordField(root) {
 
   wrap.appendChild(eyeBtn);
   wrap.appendChild(genBtn);
+}
+
+/* 管理页面多是 http，不能用 navigator.clipboard */
+function copyText(text) {
+  var box = E('textarea', { 'style': 'position:fixed;opacity:0' });
+  box.value = text;
+  document.body.appendChild(box);
+  box.select();
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  document.body.removeChild(box);
+  return ok;
+}
+
+function mcpInfo() {
+  return [
+    _("Connect to the Clashoo MCP server on my router:"),
+    'URL: ' + location.origin + '/cgi-bin/clashoo-mcp (Streamable HTTP)',
+    'Header: Authorization: Bearer ' + uci.get('clashoo', 'mcp', 'token'),
+    _("Then call status to confirm it works. Keep this text private, it contains the key.")
+  ].join('\n');
 }
 
 function clearClashooDirty() {
@@ -486,6 +508,7 @@ return view.extend({
     var hostHints = data[4] || {};
     this._hostHints = hostHints;
     this._hasConcord = !!(data[5] || {}).has_concord;
+    this._hasMcp = !!(data[5] || {}).has_mcp;
 
     if (!document.getElementById('cl-css')) {
       var s = document.createElement('style');
@@ -1070,6 +1093,32 @@ return view.extend({
     o.placeholder = 'https://gh-proxy.com/';
     o.description = _("Optional acceleration prefix ending with /, blank uses built-in mirrors.");
     o.rmempty = true;
+
+    if (this._hasMcp) {
+      o = s.option(form.Flag, '_mcp', _("AI Access (MCP)"));
+      o.description = _("AI on your LAN can check and change Clashoo directly. Bad changes are reverted automatically.");
+      o.rmempty = false;
+      o.cfgvalue = function () { return uci.get('clashoo', 'mcp', 'enabled') === '1' ? '1' : '0'; };
+      o.write = function (section_id, value) {
+        if (!uci.get('clashoo', 'mcp')) uci.add('clashoo', 'mcp', 'mcp');
+        /* 关掉再开会换新密钥，旧的就失效了 */
+        if (value === '1' && this.cfgvalue() !== '1')
+          uci.set('clashoo', 'mcp', 'token', randomSecret(32));
+        uci.set('clashoo', 'mcp', 'enabled', value);
+      };
+      if (uci.get('clashoo', 'mcp', 'enabled') === '1') {
+        o = s.option(form.Button, '_mcp_copy', ' ');
+        o.inputtitle = _("Copy connection info");
+        o.onclick = function (ev) {
+          var text = mcpInfo();
+          if (!copyText(text))
+            ui.showModal(_("Copy connection info"), [E('pre', { 'style': 'white-space:pre-wrap;user-select:all' }, text),
+              E('div', { 'class': 'right' }, E('button', { 'class': 'btn', click: ui.hideModal }, _("Close")))]);
+          else
+            ui.addNotification(null, E('p', _("Copied. Paste it to your AI.")), 'info');
+        };
+      }
+    }
 
     m.render().then(function (node) {
       decorateSystemForm(node);

@@ -1948,6 +1948,7 @@ return { running, pid, dash_port, dash_pass, proxy_mode, conf_path: conf_name, c
          core_type: configured_core, dcore, local_ip,
          core_is_ebpf: core_is_ebpf_build(find_binary()),
          has_concord: !!access(CONCORD_BINARY, 'x'),
+         has_mcp: !!access('/usr/share/clashoo/runtime/clashoo-compile', 'x'),
          has_smart: !!find_smart_binary() };
 } catch (e) {
 return { success: false, error: 'status_failed', message: '' + e };

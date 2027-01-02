@@ -1,0 +1,5 @@
+#!/bin/sh
+# 给 AI 用的接口，是否开启和密钥都由程序检查
+B=/usr/share/clashoo/runtime/clashoo-compile
+[ -x "$B" ] && exec "$B" mcp
+printf 'Status: 501 Not Implemented\r\nContent-Type: text/plain\r\n\r\nnot supported on this device\n'

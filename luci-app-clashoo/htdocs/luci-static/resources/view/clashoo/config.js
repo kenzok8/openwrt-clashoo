@@ -1447,6 +1447,10 @@ return view.extend({
     o = sr.option(form.ListValue, 'pgroup', _("Target"));
     o.value('DIRECT', _("Direct"));
     o.value('__PROXY__', _("Proxy"));
+    /* AI 或手写的规则可能指向别的策略组，不列出来保存时会被改掉 */
+    uci.sections('clashoo', 'addtype').forEach(function (r) {
+      if (r.pgroup && r.pgroup !== 'DIRECT' && r.pgroup !== '__PROXY__') o.value(r.pgroup, r.pgroup === 'REJECT' ? _("Block") : r.pgroup);
+    });
     o.default = 'DIRECT';
     o = sr.option(form.Flag, 'res', 'no-resolve');
     o.depends('type', 'IP-CIDR');

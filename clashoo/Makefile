@@ -6,7 +6,7 @@ PKG_UPSTREAM_TAG:=v$(PKG_UPSTREAM_VERSION)
 PKG_SHORT_SHA:=d3dadab
 
 PKG_VERSION:=2027.01.02.$(PKG_UPSTREAM_VERSION)
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE:=$(PKG_NAME)-stable-$(PKG_UPSTREAM_TAG)-$(PKG_SHORT_SHA).tar.gz
 PKG_SOURCE_SUBDIR:=$(PKG_NAME)-stable-$(PKG_UPSTREAM_TAG)-$(PKG_SHORT_SHA)
@@ -80,6 +80,8 @@ define Package/clashoo/install
 	ln -sf /var/run/clash/fw4_syn_flood.nft $(1)/usr/share/nftables.d/ruleset-post/99-clashoo-syn.nft
 	$(INSTALL_DATA) $(CURDIR)/files/etc/config/clashoo $(1)/usr/share/clashoo/clashoo.default
 	$(CP) $(CURDIR)/files/usr/share/clashoo/* $(1)/usr/share/clashoo/
+	$(INSTALL_DIR) $(1)/www/cgi-bin
+	$(INSTALL_BIN) $(CURDIR)/files/www/cgi-bin/clashoo-mcp $(1)/www/cgi-bin/clashoo-mcp
 
 	$(RM) $(1)/usr/share/clashoo/update.log
 	$(RM) $(1)/usr/share/clashoo/geoip.log

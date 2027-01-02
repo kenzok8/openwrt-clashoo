@@ -1435,3 +1435,27 @@ msgstr ""
 
 msgid "Cannot test: the core has not opened the test port"
 msgstr ""
+
+msgid "AI Access (MCP)"
+msgstr ""
+
+msgid "AI on your LAN can check and change Clashoo directly. Bad changes are reverted automatically."
+msgstr ""
+
+msgid "Copy connection info"
+msgstr ""
+
+msgid "Copied. Paste it to your AI."
+msgstr ""
+
+msgid "Connect to the Clashoo MCP server on my router:"
+msgstr ""
+
+msgid "Then call status to confirm it works. Keep this text private, it contains the key."
+msgstr ""
+
+msgid "Block"
+msgstr ""
+
+msgid "Close"
+msgstr ""

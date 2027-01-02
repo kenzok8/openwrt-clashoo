@@ -1,5 +1,6 @@
 //! 订阅 + Clashoo 设置 -> mihomo/Concord 配置。逐段对应 compile_mihomo.uc；改了一边必须同步另一边。
-//! 用法：clashoo-compile <源配置> <输出 JSON>
+//! 用法：clashoo-compile <源配置> <输出 JSON>；mcp 和 mcp-work 是 AI 接口，见 mcp/
+mod mcp;
 mod uci;
 mod yaml;
 
@@ -19,6 +20,11 @@ const LANDING_TEST_PORT: u16 = 17899;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
+    match args.get(1).map(String::as_str) {
+        Some("mcp") if args.len() == 2 => mcp::serve(),
+        Some("mcp-work") if args.len() == 2 => mcp::work(),
+        _ => {}
+    }
     if args.len() != 3 || args[1].is_empty() || args[2].is_empty() {
         fail(1, "usage: clashoo-compile <src> <out>");
     }
