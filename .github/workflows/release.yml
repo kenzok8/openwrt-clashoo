@@ -65,10 +65,23 @@ jobs:
           install -m 755 "clashoo/compile/target/$T/release/clashoo-compile" clashoo/files/usr/share/clashoo/runtime/
           rm -rf clashoo/compile/target
 
+      - uses: actions/checkout@v7
+        with:
+          repository: kenzok8/gh-action-sdk
+          ref: 44f98c51d04aebd1aa79fe4f603559c1ec2085da
+          path: .github/actions/gh-action-sdk
+
+      # 正式版镜像已自带编译工具，原脚本仍会重新下载，经常超时
+      - name: Skip SDK download
+        run: |
+          f=.github/actions/gh-action-sdk/entrypoint.sh
+          sed -i 's/^\[ ! -f setup\.sh \] || bash setup\.sh$/[ -f rules.mk ] || bash setup.sh/' "$f"
+          grep -qxF '[ -f rules.mk ] || bash setup.sh' "$f"
+
       - name: Build packages
-        uses: kenzok8/gh-action-sdk@44f98c51d04aebd1aa79fe4f603559c1ec2085da
+        uses: ./.github/actions/gh-action-sdk
         env:
-          ARCH: ${{ matrix.arch }}-openwrt-${{ matrix.sdk }}
+          ARCH: ${{ matrix.arch }}-${{ matrix.sdk == '24.10' && '24.10.8' || '25.12.7' }}
           # 24.10 自带的 Go 1.23 已停止维护，换成与上游一致的 1.26
           GOLANG_REPO: ${{ matrix.sdk == '24.10' && 'https://github.com/kenzok8/golang' || '' }}
           GOLANG_BRANCH: "1.26"
