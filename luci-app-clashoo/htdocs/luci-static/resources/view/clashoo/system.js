@@ -1106,18 +1106,23 @@ return view.extend({
           uci.set('clashoo', 'mcp', 'token', randomSecret(32));
         uci.set('clashoo', 'mcp', 'enabled', value);
       };
-      if (uci.get('clashoo', 'mcp', 'enabled') === '1') {
-        o = s.option(form.Button, '_mcp_copy', ' ');
-        o.inputtitle = _("Copy connection info");
-        o.onclick = function (ev) {
-          var text = mcpInfo();
-          if (!copyText(text))
-            ui.showModal(_("Copy connection info"), [E('pre', { 'style': 'white-space:pre-wrap;user-select:all' }, text),
-              E('div', { 'class': 'right' }, E('button', { 'class': 'btn', click: ui.hideModal }, _("Close")))]);
-          else
-            ui.addNotification(null, E('p', _("Copied. Paste it to your AI.")), 'info');
-        };
-      }
+      o.renderWidget = function () {
+        var node = form.Flag.prototype.renderWidget.apply(this, arguments);
+        if (uci.get('clashoo', 'mcp', 'enabled') !== '1') return node;
+        return E('div', { 'style': 'display:flex;align-items:center;gap:14px' }, [node, E('button', {
+          type: 'button',
+          'class': 'btn cbi-button-action cl-pass-btn cl-pass-gen cl-mcp-copy',
+          click: function (ev) {
+            ev.preventDefault();
+            var text = mcpInfo();
+            if (copyText(text))
+              ui.addNotification(null, E('p', _("Copied. Paste it to your AI.")), 'info');
+            else
+              ui.showModal(_("Copy connection info"), [E('pre', { 'style': 'white-space:pre-wrap;user-select:all' }, text),
+                E('div', { 'class': 'right' }, E('button', { 'class': 'btn', click: ui.hideModal }, _("Close")))]);
+          }
+        }, _("Copy connection info"))]);
+      };
     }
 
     m.render().then(function (node) {
