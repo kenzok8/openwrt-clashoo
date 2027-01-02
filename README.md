@@ -25,6 +25,8 @@
     <img alt="GitHub closed issues" src="https://img.shields.io/github/issues-closed/kenzok8/openwrt-clashoo.svg?style=flat-square"></a>
     <a href="https://github.com/kenzok8/openwrt-clashoo/wiki" target="_blank">
     <img alt="Wiki" src="https://img.shields.io/badge/docs-Wiki-1f6feb?style=flat-square"></a>
+    <a href="https://t.me/kenzok8_op" target="_blank">
+    <img alt="Telegram" src="https://img.shields.io/badge/Telegram-%E4%BA%A4%E6%B5%81%E7%BE%A4-26A5E4?style=flat-square&logo=telegram&logoColor=white"></a>
 </div>
 
 ---
