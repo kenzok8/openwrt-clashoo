@@ -243,7 +243,7 @@ fn act(j: &Value) -> Result<(&'static str, Value), String> {
                     Some("改完后外网打不开".into())
                 } else {
                     if !h || !w {
-                        msg = "已生效；network 里为 false 的那一项打不开，修改前就这样或属于预期";
+                        msg = "已生效；network 里为 false 的那一项暂时打不开，可以用 check_site 再确认";
                     }
                     None
                 }
@@ -284,14 +284,14 @@ fn put_live(j: &Value) -> Result<(bool, bool), &'static str> {
         if api.get("/version").is_ok() {
             let port = site::mixed_port(&api, &cfg);
             let mut r = (false, false);
-            // 刚重载时节点和 DNS 要缓一下
+            // 刚重载时节点和 DNS 要缓一下；撤销时外网不通虽不算失败，也要多试几次，免得误报
             for i in 0..4 {
                 if i > 0 {
                     std::thread::sleep(Duration::from_secs(2));
                 }
                 let (h, w) = net(port);
                 r = (r.0 || h, r.1 || w);
-                if (r.0 || j["home"] != true) && (r.1 || j["world"] != true || j["may_lose_world"] == true) {
+                if (r.0 || j["home"] != true) && (r.1 || j["world"] != true || (j["may_lose_world"] == true && j["undoing"] != true)) {
                     break;
                 }
             }

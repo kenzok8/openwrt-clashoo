@@ -93,7 +93,7 @@ fn manual(token: &str) -> String {
     let k = if scheme == "https" { "-k " } else { "" };
     let mut t = format!("{GUIDE}\n\n\
 【马上用】在用户电脑上用命令调用，不用安装或配置。把 name 和 arguments 换成下面的工具和参数，结果在 result.content[0].text：\n\
-curl -s {k}'{url}' -H 'Content-Type: application/json' -d '{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\"name\":\"status\",\"arguments\":{{}}}}}}'\n\n\
+curl -s --noproxy '*' {k}'{url}' -H 'Content-Type: application/json' -d '{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\"name\":\"status\",\"arguments\":{{}}}}}}'\n\n\
 【以后也能用】问用户要不要长期接入。要的话，把这个链接加成 MCP 服务器（Streamable HTTP），不用填别的。Claude Code 的命令：\n\
 claude mcp add --scope user --transport http clashoo '{url}'\n\n\
 链接相当于密码，不要发到别处。\n\n【工具】\n");
